@@ -19,6 +19,11 @@ export const plEditor = {
   status: 'Mapa {width} x {height} | powiększenie {zoom}%',
   previewFlat: 'Brak zawartości gry: płaski teren, bez obiektów',
   previewFailed: 'Nie udało się narysować mapy: {reason}',
+  busy: {
+    content: 'Wczytywanie zawartości gry…',
+    reading: 'Wczytywanie mapy…',
+    drawing: 'Rysowanie mapy…',
+  },
   layers: {
     title: 'Pokaż',
     landscape: 'Krajobraz',

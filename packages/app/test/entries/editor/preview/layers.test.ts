@@ -1,6 +1,12 @@
 import type { TerrainMapFile } from '@open-northland/data';
+import type { WorldSnapshot } from '@open-northland/sim';
 import { describe, expect, it } from 'vitest';
-import { ALL_LAYERS, countLayers, withLayers } from '../../../../src/entries/editor/preview/layers.js';
+import {
+  ALL_LAYERS,
+  countLayers,
+  layerOf,
+  snapshotWithLayers,
+} from '../../../../src/entries/editor/preview/layers.js';
 
 const at = { hx: 1, hy: 1 };
 
@@ -17,7 +23,7 @@ const terrain = {
     ],
     animals: [{ species: 'hares', player: 20, ...at }],
     vehicles: [{ tribe: 'vikings', type: 'cart', player: 0, ...at }],
-    familyLinks: [{ kind: 'marry', woman: at, man: at }],
+    familyLinks: [],
   },
 } as unknown as TerrainMapFile;
 
@@ -41,29 +47,44 @@ describe('countLayers', () => {
   });
 });
 
-describe('withLayers', () => {
-  it('keeps everything when every layer shows', () => {
-    expect(withLayers(terrain, ALL_LAYERS)).toEqual(terrain);
+describe('layerOf', () => {
+  it('tells a creature from a settler by its wild range or livestock marker', () => {
+    expect(layerOf({ Settler: {}, WildHabitat: {} })).toBe('animalsAndVehicles');
+    expect(layerOf({ Settler: {}, Livestock: {} })).toBe('animalsAndVehicles');
+    expect(layerOf({ Settler: {} })).toBe('people');
   });
 
-  it('drops the hidden kinds, with the family links of hidden settlers, and nothing else', () => {
-    const shown = withLayers(terrain, { ...ALL_LAYERS, landscape: false, people: false });
+  it('files buildings, signposts, vehicles and harvestable nodes under their layers', () => {
+    expect(layerOf({ Building: {} })).toBe('buildings');
+    expect(layerOf({ Signpost: {} })).toBe('buildings');
+    expect(layerOf({ Vehicle: {} })).toBe('animalsAndVehicles');
+    expect(layerOf({ Resource: {} })).toBe('landscape');
+    expect(layerOf({ Position: {} })).toBeNull();
+  });
+});
 
-    expect(shown.objects).toBeUndefined();
-    expect(shown.entities?.humans).toEqual([]);
-    expect(shown.entities?.familyLinks).toEqual([]);
-    expect(shown.entities?.buildings).toHaveLength(1);
-    expect(shown.entities?.animals).toHaveLength(1);
-    expect(shown.width).toBe(4);
+describe('snapshotWithLayers', () => {
+  const entity = (id: number, components: Record<string, unknown>) => ({ id, components });
+  const snapshot: WorldSnapshot = {
+    tick: 1,
+    events: [],
+    entities: [
+      entity(1, { Building: {} }),
+      entity(2, { Settler: {} }),
+      entity(3, { Settler: {}, WildHabitat: {} }),
+      entity(4, { Resource: {} }),
+      entity(5, { Position: {} }),
+    ],
+  };
+
+  it('returns the snapshot itself when every layer shows', () => {
+    expect(snapshotWithLayers(snapshot, ALL_LAYERS)).toBe(snapshot);
   });
 
-  it('hides signposts with buildings and vehicles with animals', () => {
-    const shown = withLayers(terrain, { ...ALL_LAYERS, buildings: false, animalsAndVehicles: false });
+  it('drops the entities of hidden layers and keeps the rest, in order', () => {
+    const shown = snapshotWithLayers(snapshot, { ...ALL_LAYERS, people: false, landscape: false });
 
-    expect(shown.entities?.buildings).toEqual([]);
-    expect(shown.entities?.guides).toEqual([]);
-    expect(shown.entities?.animals).toEqual([]);
-    expect(shown.entities?.vehicles).toEqual([]);
-    expect(shown.entities?.humans).toHaveLength(2);
+    expect(shown.entities.map((e) => e.id)).toEqual([1, 3, 5]);
+    expect(shown.tick).toBe(1);
   });
 });

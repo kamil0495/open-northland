@@ -8,6 +8,7 @@ import { clampCameraToBounds, panCamera, zoomCameraAt } from '../../../view/came
 import { readStoredSettings, windowBacking } from '../../../view/settings/store.js';
 import { loadEditorArt } from './art.js';
 import { EDITOR_MIN_ZOOM, fitCamera, type ViewInset, visibleSize, windowCamera } from './frame.js';
+import { ALL_LAYERS, type LayerVisibility } from './layers.js';
 import { buildMapScene, type MapDocuments, type MapScene } from './map-scene.js';
 
 /** Per wheel notch, as in the game's view. */
@@ -26,6 +27,8 @@ export interface MapPreview {
    * otherwise; `null` clears the view. A call overtaken by a newer one draws nothing.
    */
   show(documents: MapDocuments | null, reframe: boolean): Promise<void>;
+  /** Hides or shows kinds of object on the map drawn now and on those drawn later; nothing is rebuilt. */
+  setLayers(layers: LayerVisibility): void;
   /** The panels moved or the window resized: the map's visible part changed. */
   invalidate(): void;
   /** True when the game's art is not installed, so the ground draws from flat colours and nothing else. */
@@ -60,6 +63,7 @@ export async function createMapPreview(
   let frame = 0;
   let drag: { readonly x: number; readonly y: number } | null = null;
   let requests = 0;
+  let layers = ALL_LAYERS;
 
   const viewSize = () => visibleSize(app.screen.width, app.screen.height, insetOf());
   const clamped = (next: Camera): Camera => {
@@ -135,6 +139,12 @@ export async function createMapPreview(
 
   return {
     flatGround: art === null,
+    setLayers(next) {
+      layers = next;
+      if (shown === null) return;
+      shown.scene.setLayers(next);
+      dirty = true;
+    },
     async show(documents, reframe) {
       const request = ++requests;
       if (documents === null) {
@@ -147,6 +157,7 @@ export async function createMapPreview(
         scene.dispose();
         return;
       }
+      scene.setLayers(layers);
       retire();
       const { terrain } = documents;
       const bounds = terrainWorldBounds(terrain.width, terrain.height);

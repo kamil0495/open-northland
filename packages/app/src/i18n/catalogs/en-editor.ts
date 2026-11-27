@@ -20,6 +20,11 @@ export const enEditor = {
   status: 'Map {width} x {height} | zoom {zoom}%',
   previewFlat: 'Game content not installed: flat ground, no objects',
   previewFailed: 'The map could not be drawn: {reason}',
+  busy: {
+    content: 'Loading game content…',
+    reading: 'Reading the map…',
+    drawing: 'Drawing the map…',
+  },
   layers: {
     title: 'Show',
     landscape: 'Landscape',

@@ -15,7 +15,7 @@ import { worldTribes } from '../../../game/world-tribes.js';
 import { bindStaticLayer } from '../../../view/map-objects/static-layer.js';
 import { createWorldRenderer } from '../../../view/runtime/world-bootstrap.js';
 import { buildMapWorld } from '../../map/world.js';
-import { type LayerVisibility, withLayers } from './layers.js';
+import { type LayerVisibility, snapshotWithLayers } from './layers.js';
 
 /** The installed game content a map's objects draw from; absent on a checkout without `content/`. */
 export interface EditorArt {
@@ -28,14 +28,31 @@ export interface EditorArt {
 export interface MapDocuments {
   readonly terrain: TerrainMapFile;
   readonly script: MapScript | undefined;
-  readonly layers: LayerVisibility;
 }
 
 /** A map drawn on its own renderer: dropped and rebuilt whenever the map's objects change. */
 export interface MapScene {
   readonly renderer: WorldRenderer;
+  /** The world as the layers show it now. */
   readonly snapshot: WorldSnapshot;
+  /** Hides or shows the kinds of object without rebuilding anything. */
+  setLayers(layers: LayerVisibility): void;
   dispose(): void;
+}
+
+function sceneOf(renderer: WorldRenderer, full: WorldSnapshot): MapScene {
+  let shown = full;
+  return {
+    renderer,
+    get snapshot() {
+      return shown;
+    },
+    setLayers(layers) {
+      renderer.setMapObjectsHidden(!layers.landscape);
+      shown = snapshotWithLayers(full, layers);
+    },
+    dispose: () => renderer.dispose(),
+  };
 }
 
 /**
@@ -49,14 +66,13 @@ export async function buildMapScene(
   documents: MapDocuments,
   art: EditorArt | null,
 ): Promise<MapScene> {
-  const { script } = documents;
-  const terrain = withLayers(documents.terrain, documents.layers);
+  const { terrain, script } = documents;
   const grid = terrainSceneFor(terrain);
   if (art === null) {
     const renderer = await createWorldRenderer(app, params, undefined);
     renderer.setTerrain(grid, undefined);
     const snapshot = runBareMap(0, halfCellMapFromCells(terrain)).snapshot();
-    return { renderer, snapshot, dispose: () => renderer.dispose() };
+    return sceneOf(renderer, snapshot);
   }
 
   const { ir, content } = art;
@@ -118,5 +134,5 @@ export async function buildMapScene(
     }
     renderer.setGroundWaves((await loadGroundWaves(terrain.objects, ir, elevation)).waves);
   }
-  return { renderer, snapshot, dispose: () => renderer.dispose() };
+  return sceneOf(renderer, snapshot);
 }

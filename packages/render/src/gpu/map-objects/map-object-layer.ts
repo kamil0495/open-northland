@@ -33,6 +33,14 @@ import { TallObjectLayer } from './tall-blocks.js';
  *  a terrain chunk. */
 const DECOR_CHUNK_PX = TERRAIN_CHUNK_TILES * TILE_HALF_W * 2;
 
+/** A viewport no block meets, which detaches every tall object. */
+const NOWHERE: Viewport = {
+  minX: Number.POSITIVE_INFINITY,
+  minY: Number.POSITIVE_INFINITY,
+  maxX: Number.NEGATIVE_INFINITY,
+  maxY: Number.NEGATIVE_INFINITY,
+};
+
 /** The frame inputs the whole layer's output is a function of: attach state and culling follow the
  *  viewport and fog, bound frames follow the tick and fog. */
 interface UpdateInputs {
@@ -86,6 +94,7 @@ export class MapObjectLayer {
    *  matches. `remove` needs no reset - it detaches and zeroes directly. */
   private lastInputs: UpdateInputs | null = null;
   private environmentMotion = false;
+  private hidden = false;
   private detail: ViewDetail = FULL_DETAIL;
   /** The one-shot clips still playing: the work a frame's clip check walks, and only on a tick one ends. */
   private readonly playing: PlayingClip[] = [];
@@ -100,6 +109,13 @@ export class MapObjectLayer {
     private readonly textures: TextureCache,
   ) {
     this.tall = new TallObjectLayer(spriteLayer, textures);
+  }
+
+  /** Stops drawing every object, as if the map had none, without unbuilding any: they draw again on `false`. */
+  setHidden(hidden: boolean): void {
+    if (this.hidden === hidden) return;
+    this.hidden = hidden;
+    this.lastInputs = null;
   }
 
   setEnvironmentMotion(enabled: boolean): void {
@@ -148,6 +164,7 @@ export class MapObjectLayer {
     out: LightSiteList,
     explored?: (tileX: number, tileY: number) => boolean,
   ): void {
+    if (this.hidden) return;
     this.lights.collect(vp, out, explored);
   }
 
@@ -320,7 +337,7 @@ export class MapObjectLayer {
         }
       : null;
     for (const chunk of this.decorChunks.values()) {
-      const visible = aabbIntersects(vp, chunk);
+      const visible = !this.hidden && aabbIntersects(vp, chunk);
       chunk.container.visible = visible;
       chunk.shadowContainer.visible = visible && this.detail.landscapeShadows;
       if (!visible) continue;
@@ -328,7 +345,7 @@ export class MapObjectLayer {
       animateDecorChunk(chunk, vp, tick, fogStateOfCell, fogEpoch);
     }
     this.tall.update(
-      vp,
+      this.hidden ? NOWHERE : vp,
       tick,
       fogStateOfCell,
       motionTime,

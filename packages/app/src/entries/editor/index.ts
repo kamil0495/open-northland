@@ -1,6 +1,6 @@
 import { MapEditError } from '@open-northland/map-editor';
-import type { ConvertedMap } from '@open-northland/map-import';
 import { currentLocale, formatMessage, mapTextLanguage, messages } from '../../i18n/index.js';
+import { createBusyOverlay, nextPaint } from './busy.js';
 import { node } from './dom.js';
 import { createHeaderPanel } from './header/header-panel.js';
 import { pickMapFolder } from './open-folder.js';
@@ -22,8 +22,8 @@ function isTextField(target: EventTarget | null): boolean {
 }
 
 /**
- * The `?editor` entry: opens a map folder, shows its terrain and edits its header. The map is the
- * folder's own files held in an {@link EditorSession}; the panels read it and write edits back.
+ * The `?editor` entry: opens a map folder, shows its terrain and objects and edits its header. The map
+ * is the folder's own files held in an {@link EditorSession}; the panels read it and write edits back.
  */
 export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchParams): Promise<void> {
   const copy = messages().editor;
@@ -69,17 +69,14 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   flat.hidden = true;
   const drawFailed = node('div', 'ed-draw-failed ed-notice err');
   drawFailed.hidden = true;
-  let layers = ALL_LAYERS;
-  let shownMap: ConvertedMap | undefined;
-  const layersPanel = createLayersPanel(layers, (next) => {
-    layers = next;
-    if (shownMap !== undefined) show({ terrain: shownMap.terrain, script: shownMap.script, layers }, false);
-  });
-  stage.append(empty, status, layersPanel.element, flat, drawFailed);
+  const busy = createBusyOverlay();
+  stage.append(empty, status, flat, drawFailed, busy.element);
   document.body.append(root);
 
   // The buttons wake once the preview stands, so no early click opens a map nothing can draw.
   openButton.disabled = emptyOpen.disabled = true;
+  busy.show(copy.busy.content);
+  await nextPaint();
   const preview = await createMapPreview(
     canvas,
     params,
@@ -100,22 +97,42 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
       }
     },
   );
+  const layersPanel = createLayersPanel(ALL_LAYERS, (next) => preview.setLayers(next));
+  stage.append(layersPanel.element);
   flat.hidden = !preview.flatGround;
   openButton.disabled = emptyOpen.disabled = false;
+  busy.hide();
   addEventListener('resize', () => preview.invalidate());
+
+  /** What the overlay says: the map being drawn, else the map being read, else nothing. */
+  let reading = false;
+  let drawing = 0;
+  const updateBusy = (): void => {
+    if (drawing > 0) busy.show(copy.busy.drawing);
+    else if (reading) busy.show(copy.busy.reading);
+    else busy.hide();
+  };
 
   let shownFiles: readonly (Uint8Array | undefined)[] | undefined;
   let shownOpening = 0;
   let opening = 0;
 
-  const show = (documents: Parameters<typeof preview.show>[0], reframe: boolean): void => {
+  const draw = async (documents: Parameters<typeof preview.show>[0], reframe: boolean): Promise<void> => {
     drawFailed.hidden = true;
-    preview.show(documents, reframe).catch((err: unknown) => {
+    drawing++;
+    updateBusy();
+    await nextPaint();
+    try {
+      await preview.show(documents, reframe);
+    } catch (err: unknown) {
       drawFailed.textContent = formatMessage(copy.previewFailed, {
         reason: err instanceof Error ? err.message : String(err),
       });
       drawFailed.hidden = false;
-    });
+    } finally {
+      drawing--;
+      updateBusy();
+    }
   };
 
   const render = (view: EditorView | null): void => {
@@ -133,11 +150,14 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     if (view === null || view.validating) return;
     const files = worldFilesOf(view.source);
     const map = view.validation?.map;
-    if (map === undefined) return;
+    reading = false;
+    if (map === undefined) {
+      updateBusy();
+      return;
+    }
     if (shownFiles !== undefined && sameWorldFiles(files, shownFiles) && shownOpening === opening) return;
-    shownMap = map;
     layersPanel.update(countLayers(map.terrain));
-    show({ terrain: map.terrain, script: map.script, layers }, shownOpening !== opening);
+    void draw({ terrain: map.terrain, script: map.script }, shownOpening !== opening);
     shownFiles = files;
     shownOpening = opening;
   };
@@ -148,29 +168,34 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     openError.textContent = message;
     openError.hidden = false;
   };
+  const openFolder = async (name: string, tree: Parameters<EditorSession['open']>[1]): Promise<void> => {
+    if (session.view?.dirty === true && !window.confirm(copy.discardConfirm)) return;
+    openError.hidden = true;
+    opening++;
+    shownFiles = undefined;
+    layersPanel.update(null);
+    void preview.show(null, false);
+    reading = true;
+    updateBusy();
+    await nextPaint();
+    try {
+      session.open(name, tree);
+    } catch (err) {
+      reading = false;
+      updateBusy();
+      if (!(err instanceof MapEditError)) throw err;
+      failOpen(
+        err.kind === 'no-map'
+          ? copy.noMapInFolder
+          : err.kind === 'several-maps'
+            ? copy.severalMapsInFolder
+            : formatMessage(copy.openFailed, { reason: err.message }),
+      );
+    }
+  };
   const choose = (): void => {
     pickMapFolder(
-      ({ name, tree }) => {
-        if (session.view?.dirty === true && !window.confirm(copy.discardConfirm)) return;
-        openError.hidden = true;
-        opening++;
-        shownFiles = undefined;
-        shownMap = undefined;
-        layersPanel.update(null);
-        show(null, false);
-        try {
-          session.open(name, tree);
-        } catch (err) {
-          if (!(err instanceof MapEditError)) throw err;
-          failOpen(
-            err.kind === 'no-map'
-              ? copy.noMapInFolder
-              : err.kind === 'several-maps'
-                ? copy.severalMapsInFolder
-                : formatMessage(copy.openFailed, { reason: err.message }),
-          );
-        }
-      },
+      ({ name, tree }) => void openFolder(name, tree),
       (err: unknown) => {
         failOpen(
           formatMessage(copy.openFailed, { reason: err instanceof Error ? err.message : String(err) }),

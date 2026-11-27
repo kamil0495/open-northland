@@ -441,6 +441,11 @@ export class WorldRenderer {
     this.mapObjects.set(objects);
   }
 
+  /** Draws no landscape object while `hidden`; the objects stay built and draw again on `false`. */
+  setMapObjectsHidden(hidden: boolean): void {
+    this.mapObjects.setHidden(hidden);
+  }
+
   /** Call once per map: the footfall each cell's ground leaves under a step. */
   setFootfallGround(ground: FootfallGround | null): void {
     this.marks.setFootfallGround(ground);

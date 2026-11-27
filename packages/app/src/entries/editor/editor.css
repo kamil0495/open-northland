@@ -140,6 +140,32 @@
   color: var(--ed-muted);
   font-size: 12px;
 }
+.ed-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(20, 22, 26, 0.72);
+  color: var(--ed-text);
+  font-size: 14px;
+}
+.ed-spinner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--ed-line);
+  border-top-color: var(--ed-accent);
+  border-radius: 50%;
+  animation: ed-spin 0.9s linear infinite;
+  will-change: transform;
+}
+@keyframes ed-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .ed-layers {
   position: absolute;
   right: 10px;

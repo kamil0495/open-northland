@@ -1,4 +1,5 @@
 import type { TerrainMapFile } from '@open-northland/data';
+import type { EntitySnapshot, WorldSnapshot } from '@open-northland/sim';
 
 /** The kinds of placed object the preview can leave out. */
 export interface LayerVisibility {
@@ -29,24 +30,38 @@ export function countLayers(terrain: TerrainMapFile): LayerCounts {
   };
 }
 
-/** `terrain` with the hidden layers removed; the map itself is not edited. */
-export function withLayers(terrain: TerrainMapFile, layers: LayerVisibility): TerrainMapFile {
-  const { entities, objects, ...rest } = terrain;
+/**
+ * Which layer a snapshot entity draws in, by its marker components, or null when it belongs to none and
+ * always draws. A creature is a `Settler` that also keeps a wild range or livestock; named approximation
+ * of the sim's own wildlife test, which no snapshot reader exposes.
+ */
+export function layerOf(components: EntitySnapshot['components']): keyof LayerVisibility | null {
+  if ('Vehicle' in components) return 'animalsAndVehicles';
+  if ('Building' in components || 'Signpost' in components) return 'buildings';
+  if ('WildHabitat' in components || 'Livestock' in components) return 'animalsAndVehicles';
+  if ('Settler' in components) return 'people';
+  if (
+    'Resource' in components ||
+    'BerryBush' in components ||
+    'Chest' in components ||
+    'OpenedChest' in components ||
+    'Stump' in components ||
+    'Palisade' in components ||
+    'GroundDrop' in components
+  ) {
+    return 'landscape';
+  }
+  return null;
+}
+
+/** `snapshot` without the entities of the hidden layers; the same object when nothing is hidden. */
+export function snapshotWithLayers(snapshot: WorldSnapshot, layers: LayerVisibility): WorldSnapshot {
+  if (layers.landscape && layers.buildings && layers.people && layers.animalsAndVehicles) return snapshot;
   return {
-    ...rest,
-    ...(layers.landscape && objects !== undefined ? { objects } : {}),
-    ...(entities === undefined
-      ? {}
-      : {
-          entities: {
-            ...entities,
-            buildings: layers.buildings ? entities.buildings : [],
-            guides: layers.buildings ? entities.guides : [],
-            humans: layers.people ? entities.humans : [],
-            familyLinks: layers.people ? entities.familyLinks : [],
-            animals: layers.animalsAndVehicles ? entities.animals : [],
-            vehicles: layers.animalsAndVehicles ? entities.vehicles : [],
-          },
-        }),
+    ...snapshot,
+    entities: snapshot.entities.filter((entity) => {
+      const layer = layerOf(entity.components);
+      return layer === null || layers[layer];
+    }),
   };
 }
