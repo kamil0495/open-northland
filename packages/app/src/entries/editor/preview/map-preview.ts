@@ -1,3 +1,4 @@
+import type { MapSource, MapValidation } from '@open-northland/map-editor';
 import {
   type Camera,
   createWindowPixiApp,
@@ -5,7 +6,9 @@ import {
   type WorldBounds,
 } from '@open-northland/render';
 import { clampCameraToBounds, panCamera, zoomCameraAt } from '../../../view/camera/index.js';
+import { graphicsShaderWarmup, linkGameRenderer } from '../../../view/graphics/shader-warmup.js';
 import { readStoredSettings, windowBacking } from '../../../view/settings/store.js';
+import { createBuildClient } from '../build/client.js';
 import { loadEditorArt } from './art.js';
 import { EDITOR_MIN_ZOOM, fitCamera, type ViewInset, visibleSize, windowCamera } from './frame.js';
 import { ALL_LAYERS, type LayerVisibility } from './layers.js';
@@ -22,6 +25,8 @@ export interface PreviewView {
 }
 
 export interface MapPreview {
+  /** Converts `source` as the importer would, on the build worker. */
+  validate(source: MapSource): Promise<MapValidation>;
   /**
    * Draws `documents`, framing the whole map when `reframe` is set and keeping the author's view
    * otherwise; `null` clears the view. A call overtaken by a newer one draws nothing.
@@ -55,7 +60,16 @@ export async function createMapPreview(
   onView: (view: PreviewView | null) => void,
 ): Promise<MapPreview> {
   const app = await createWindowPixiApp(canvas, windowBacking(readStoredSettings(), window.devicePixelRatio));
+  // The driver links the programs on its own threads while the rest loads, so a cold Direct3D compile
+  // (seconds per program) does not freeze the page. The first map waits for it, not the startup. It starts
+  // after Pixi's own probe compile, which would queue behind it.
+  const shaders = graphicsShaderWarmup();
   const art = await loadEditorArt(params);
+  const builds = createBuildClient(art === null ? null : { ir: art.ir, content: art.content });
+
+  let programs: Promise<unknown> | null = null;
+  const programsLinked = (): Promise<unknown> =>
+    (programs ??= shaders.done.then(() => linkGameRenderer(app.renderer)));
 
   let shown: Shown | null = null;
   let camera: Camera = { offsetX: 0, offsetY: 0, scale: 1 };
@@ -139,6 +153,7 @@ export async function createMapPreview(
 
   return {
     flatGround: art === null,
+    validate: (source) => builds.validate(source),
     setLayers(next) {
       layers = next;
       if (shown === null) return;
@@ -152,7 +167,10 @@ export async function createMapPreview(
         report();
         return;
       }
-      const scene = await buildMapScene(app, params, documents, art);
+      const [scene] = await Promise.all([
+        buildMapScene(app, params, documents, art, () => builds.world(documents.validation)),
+        programsLinked(),
+      ]);
       if (request !== requests) {
         scene.dispose();
         return;
@@ -163,6 +181,8 @@ export async function createMapPreview(
       const bounds = terrainWorldBounds(terrain.width, terrain.height);
       shown = { scene, bounds, width: terrain.width, height: terrain.height };
       touch(reframe ? fitCamera(bounds, viewSize()) : camera);
+      await scene.fill(() => request !== requests);
+      dirty = true;
     },
     invalidate() {
       if (shown !== null) touch(camera);
@@ -175,6 +195,7 @@ export async function createMapPreview(
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       retire();
+      builds.dispose();
       app.destroy(false, { children: true });
     },
   };

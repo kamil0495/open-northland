@@ -48,6 +48,9 @@ The root [`AGENTS.md`](../../AGENTS.md) still applies.
   for it. A hidden tab draws nothing: once its runtime has taken in nothing for a few frames, the
   network worker steps and acknowledges on, holding the ticks for the runtime's return, so the room is
   paced for the tab only while the browser's throttled timers fall behind the clock.
+- The `?editor` entry has a third worker, `entries/editor/build/`: it converts the picked map folder and
+  builds its unplayed world once, then answers one snapshot. Nothing steps that world, so it needs no
+  session driver; the preview draws it unplayed.
 - No relayed world's `Simulation` is referenced on the main thread. The main thread reads the client
   through `RelayClientMirror` (the relay messages the worker's client applied, and its facts), each
   adopted world through that world's `WorkerSession`, and matches a save to the running world by

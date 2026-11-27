@@ -46,6 +46,9 @@ export class EditorSession {
   private current: EditorView | null = null;
   private readonly listeners = new Set<Listener>();
 
+  /** `validate` converts a source as the importer would, wherever the shell runs that. */
+  constructor(private readonly validate: (source: MapSource) => Promise<MapValidation> = validateMapSource) {}
+
   get view(): EditorView | null {
     return this.current;
   }
@@ -102,7 +105,12 @@ export class EditorSession {
     this.header = readMapHeader(source);
     this.publish();
     const generation = ++this.generation;
-    void validateMapSource(source).then((validation) => {
+    const verdict = this.validate(source).catch(
+      (err: unknown): MapValidation => ({
+        problems: [{ severity: 'error', message: err instanceof Error ? err.message : String(err) }],
+      }),
+    );
+    void verdict.then((validation) => {
       if (generation !== this.generation) return;
       this.validation = validation;
       this.validatedSource = source;

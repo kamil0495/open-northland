@@ -27,7 +27,8 @@ function isTextField(target: EventTarget | null): boolean {
  */
 export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchParams): Promise<void> {
   const copy = messages().editor;
-  const session = new EditorSession();
+  // No map opens before the preview stands, so the validator is never asked first.
+  const session = new EditorSession((source) => preview.validate(source));
 
   const root = node('div', 'ed');
   const top = node('header', 'ed-top');
@@ -149,15 +150,16 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
       view?.redoLabel === undefined ? '' : formatMessage(copy.redoTitle, { label: view.redoLabel });
     if (view === null || view.validating) return;
     const files = worldFilesOf(view.source);
-    const map = view.validation?.map;
+    const validation = view.validation;
+    const map = validation?.map;
     reading = false;
-    if (map === undefined) {
+    if (validation === null || map === undefined) {
       updateBusy();
       return;
     }
     if (shownFiles !== undefined && sameWorldFiles(files, shownFiles) && shownOpening === opening) return;
     layersPanel.update(countLayers(map.terrain));
-    void draw({ terrain: map.terrain, script: map.script }, shownOpening !== opening);
+    void draw({ terrain: map.terrain, script: map.script, validation }, shownOpening !== opening);
     shownFiles = files;
     shownOpening = opening;
   };
