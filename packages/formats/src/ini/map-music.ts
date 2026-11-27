@@ -49,7 +49,7 @@ const MUSIC_TYPE_CODES: Readonly<Record<string, number>> = {
 };
 
 /** `DM_MUSIC_TYPE_MAXIMUM` - the first invalid code. */
-const MUSIC_TYPE_LIMIT = 39;
+export const MUSIC_TYPE_LIMIT = 39;
 
 /**
  * The `[misc_music]` `musictype` code, or undefined when the section, key, or a valid value is

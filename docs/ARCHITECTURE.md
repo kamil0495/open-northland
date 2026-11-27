@@ -38,6 +38,9 @@ asset-pipeline -> generated content -> app / desktop
 - `packages/net-server` is the relay a networked game runs through: rooms, seats, identities, the
   tick clock, and command frames. It holds no content and runs no simulation. The contract is
   `docs/NETWORK.md`.
+- `packages/map-editor` is the map editor's model: a map folder as the edited document, the edits
+  that change it, undo and redo, and validation by `map-import`. It has no DOM and no `sim`, `render`
+  or `app` dependency; the `?editor` entry of `packages/app` is its UI.
 - `packages/app` owns browser input, menus, HUD, the frame loop, and package wiring.
 - `packages/desktop` serves the browser build and the converted content through Electron.
 - `deploy/web` serves the same two trees through nginx; that image is the web app.

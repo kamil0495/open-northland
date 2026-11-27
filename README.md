@@ -67,6 +67,7 @@ packages/
   desktop/           Electron shell serving the app and the converted content
   formats/           Byte decoders for the original file formats
   lockstep/          Session driver: when a tick runs and which commands it carries
+  map-editor/        Map editor model: edits, history and validation of a map folder
   map-import/        Converts a community map archive or folder into served content
   net-client/        One client of a relayed session
   net-protocol/      Lockstep wire protocol

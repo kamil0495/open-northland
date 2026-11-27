@@ -32,7 +32,7 @@ const DEFAULT_DESCRIPTION_STRING_ID = 1;
 
 /** The resolved map header: name/description string-table ids, the `[misc_music]` code and the
  *  `[misc_maptype]` listing. */
-interface MapHeader {
+export interface MapHeader {
   readonly nameStringId: number;
   readonly descriptionStringId: number;
   readonly musicType?: number;
@@ -54,7 +54,10 @@ function sectionInt(sections: readonly RuleSection[], key: string): number | und
  * `map.ini`, then the encrypted `map.cif`'s sections, passed in already decoded so this module never
  * re-decodes the cif.
  */
-function resolveMapHeader(folder: MapFolder, cifSections: readonly RuleSection[] | undefined): MapHeader {
+export function resolveMapHeader(
+  folder: MapFolder,
+  cifSections: readonly RuleSection[] | undefined,
+): MapHeader {
   let nameStringId: number | undefined;
   let descriptionStringId: number | undefined;
   let musicType: number | undefined;
