@@ -8,11 +8,14 @@ import { chtNetwork } from './catalogs/cht-network.js';
 import { chtNetworkRelay } from './catalogs/cht-network-relay.js';
 import { chtNetworkRoom } from './catalogs/cht-network-room.js';
 import { chtSurfaces } from './catalogs/cht-surfaces.js';
+import { enEditor } from './catalogs/en-editor.js';
 import type { Messages } from './en.js';
 
 export const cht = {
   bugReport: chtBugReport,
   campaign: chtCampaign,
+  // Not translated yet: the editor's text is English until its wording settles.
+  editor: enEditor,
   knowledge: chtKnowledge,
   network: chtNetwork,
   mapCatalogue: chtMapCatalogue,

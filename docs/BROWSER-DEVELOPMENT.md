@@ -13,6 +13,7 @@
 | `?icons` | Sprite-frame gallery |
 | `?sounds` | Sound studio using the game's mixer |
 | `?shot` | Screenshot harness entry |
+| `?editor` | Map editor: open a map folder, preview its terrain, edit the header with undo/redo |
 
 Common options:
 

@@ -1,3 +1,4 @@
+import { enEditor } from './catalogs/en-editor.js';
 import { itBugReport } from './catalogs/it-bug-report.js';
 import { itCampaign } from './catalogs/it-campaign.js';
 import { itContent } from './catalogs/it-content.js';
@@ -13,6 +14,8 @@ import type { Messages } from './en.js';
 export const it = {
   bugReport: itBugReport,
   campaign: itCampaign,
+  // Not translated yet: the editor's text is English until its wording settles.
+  editor: enEditor,
   knowledge: itKnowledge,
   network: itNetwork,
   mapCatalogue: itMapCatalogue,

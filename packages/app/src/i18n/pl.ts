@@ -1,6 +1,7 @@
 import { plBugReport } from './catalogs/pl-bug-report.js';
 import { plCampaign } from './catalogs/pl-campaign.js';
 import { plContent } from './catalogs/pl-content.js';
+import { plEditor } from './catalogs/pl-editor.js';
 import { plGame } from './catalogs/pl-game.js';
 import { plKnowledge } from './catalogs/pl-knowledge.js';
 import { plMapCatalogue } from './catalogs/pl-map-catalogue.js';
@@ -15,6 +16,7 @@ export type { Messages } from './en.js';
 export const pl = {
   bugReport: plBugReport,
   campaign: plCampaign,
+  editor: plEditor,
   knowledge: plKnowledge,
   network: plNetwork,
   mapCatalogue: plMapCatalogue,

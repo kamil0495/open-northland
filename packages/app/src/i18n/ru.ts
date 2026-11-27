@@ -1,3 +1,4 @@
+import { enEditor } from './catalogs/en-editor.js';
 import { ruBugReport } from './catalogs/ru-bug-report.js';
 import { ruCampaign } from './catalogs/ru-campaign.js';
 import { ruContent } from './catalogs/ru-content.js';
@@ -13,6 +14,8 @@ import type { Messages } from './en.js';
 export const ru = {
   bugReport: ruBugReport,
   campaign: ruCampaign,
+  // Not translated yet: the editor's text is English until its wording settles.
+  editor: enEditor,
   knowledge: ruKnowledge,
   network: ruNetwork,
   mapCatalogue: ruMapCatalogue,

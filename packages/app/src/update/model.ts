@@ -35,6 +35,8 @@ const PLACE_OF_ROUTE: Readonly<Record<RouteId, UpdatePlace>> = {
   anim: 'menu',
   icons: 'menu',
   sounds: 'menu',
+  // Unsaved edits are lost on a reload, so a new build waits for the author's choice like a game.
+  editor: 'localGame',
   scene: 'localGame',
   map: 'localGame',
   relay: 'relayGame',

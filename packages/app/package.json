@@ -17,6 +17,7 @@
     "@open-northland/data": "*",
     "@open-northland/formats": "*",
     "@open-northland/lockstep": "*",
+    "@open-northland/map-editor": "*",
     "@open-northland/net-client": "*",
     "@open-northland/net-protocol": "*",
     "@open-northland/ownership": "*",

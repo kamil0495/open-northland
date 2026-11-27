@@ -158,7 +158,8 @@ world, then apply the recorded command log to the stored tick.
 
 Group code by user-facing concern, one feature folder each:
 
-- `entries/`: URL modes; a mode with parts is a folder (`anim/`, `scene/`, `sound/`, `main-menu/`);
+- `entries/`: URL modes; a mode with parts is a folder (`anim/`, `scene/`, `sound/`, `main-menu/`, `editor/`);
+  `editor/` is the `?editor` map editor, a UI over `packages/map-editor`;
 - `session/`: the host interface the runtime reads the world through, the inline host, the worker host
   (`session/worker/`) and the last-answer cache;
 - `view/runtime/`: frame loop, game view and the host's cached answers; `view/<feature>/`: platform,

@@ -5,7 +5,17 @@
  */
 
 /** `checkout` names a mode a checkout adds through `src/custom/routes.ts`. */
-export type RouteId = 'checkout' | 'shot' | 'scene' | 'anim' | 'icons' | 'sounds' | 'relay' | 'map' | 'menu';
+export type RouteId =
+  | 'checkout'
+  | 'shot'
+  | 'scene'
+  | 'anim'
+  | 'icons'
+  | 'sounds'
+  | 'editor'
+  | 'relay'
+  | 'map'
+  | 'menu';
 
 /** Every entry module conforms to this, so the dispatcher never adapts a per-mode call shape. */
 export type EntryRunner = (canvas: HTMLCanvasElement, params: URLSearchParams) => void | Promise<void>;
@@ -55,6 +65,11 @@ const ROUTES: readonly Route[] = [
     id: 'sounds',
     matches: (params) => params.has('sounds'),
     load: () => import('./entries/sound/index.js').then((m) => m.renderSoundGallery),
+  },
+  {
+    id: 'editor',
+    matches: (params) => params.has('editor'),
+    load: () => import('./entries/editor/index.js').then((m) => m.renderEditor),
   },
   // Before `map`: a relayed game's creator names the map in the same search.
   {
