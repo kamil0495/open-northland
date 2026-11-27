@@ -12,7 +12,7 @@ export {
   terrainLiftAt,
   terrainLiftAtNode,
 } from './elevation.js';
-export { composeShadingLane } from './hillshade.js';
+export { composeShadingLane, recomposeShadingCells, type ShadingRegion } from './hillshade.js';
 export {
   type Barycentric,
   cellsNearNode,

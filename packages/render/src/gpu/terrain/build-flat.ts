@@ -14,7 +14,14 @@ import {
   type TerrainBatch,
   type TerrainChild,
 } from './chunk-batcher.js';
-import { buildChunks, flatTileColour, liftFn, positions, type TerrainChunk } from './geometry.js';
+import {
+  type BlockMesher,
+  buildChunks,
+  flatTileColour,
+  liftFn,
+  positions,
+  type TerrainChunk,
+} from './geometry.js';
 import { makeTintedTerrainShader } from './shading.js';
 
 /**
@@ -27,9 +34,17 @@ export function buildFlat(
   elevation: ElevationField,
   brightness: BrightnessField,
 ): TerrainChunk[] {
+  return buildChunks(parent, terrain, elevation.maxLift, flatMesher(terrain, elevation, brightness));
+}
+
+export function flatMesher(
+  terrain: SceneTerrain,
+  elevation: ElevationField,
+  brightness: BrightnessField,
+): BlockMesher {
   const lift = liftFn(terrain, elevation);
   const shaded = brightness.shaded;
-  return buildChunks(parent, terrain, elevation.maxLift, (c0, r0, c1, r1) => {
+  return (c0, r0, c1, r1) => {
     const byColour = new Map<number, TerrainBatch>();
     for (let row = r0; row <= r1; row++) {
       for (let col = c0; col <= c1; col++) {
@@ -63,5 +78,5 @@ export function buildFlat(
       children.push(mesh);
     }
     return children;
-  });
+  };
 }

@@ -5,7 +5,6 @@ import {
   loadMapStringTables,
   MAP_CIF_FILE,
   resolveMapHeader,
-  STRING_TABLE_DIR,
 } from '@open-northland/map-import';
 import {
   MapEditError,
@@ -14,11 +13,9 @@ import {
   sourceFolder,
   writeSourceFile,
 } from '../source/source.js';
-import { byteStringToBytes, bytesToByteString, encodeText, textFileEncoding } from '../text/code-page.js';
-import { hasSection, setKeyLines, setStringText } from '../text/ini-lines.js';
-
-const STRINGS_FILE = 'strings.ini';
-const PACKED_STRINGS_FILE = 'strings.cif';
+import { byteStringToBytes, bytesToByteString } from '../text/code-page.js';
+import { hasSection, setKeyLines } from '../text/ini-lines.js';
+import { setMapString } from '../text/strings.js';
 
 /** A map's menu-facing header as the readable files hold it. */
 export interface MapHeaderView {
@@ -143,24 +140,6 @@ function setHeaderLines(
   return edited === text ? source : writeSourceFile(source, [file], byteStringToBytes(edited));
 }
 
-function setText(source: MapSource, language: MapTextLanguage, id: number, value: string): MapSource {
-  const path = [STRING_TABLE_DIR, language, STRINGS_FILE];
-  const original = readSourceFile(source, path);
-  const packed = readSourceFile(source, [STRING_TABLE_DIR, language, PACKED_STRINGS_FILE]);
-  if (original === undefined && packed !== undefined) {
-    throw new MapEditError(
-      'packed-file',
-      `the ${language} texts are only in a packed ${PACKED_STRINGS_FILE}`,
-    );
-  }
-  const encoded = encodeText(value, textFileEncoding(original, language));
-  const edited =
-    original === undefined
-      ? `[text]\r\nstringn ${id} "${encoded}"\r\n`
-      : setStringText(bytesToByteString(original), id, encoded);
-  return writeSourceFile(source, path, byteStringToBytes(edited));
-}
-
 /**
  * Applies a header edit to the readable files: strings into `text/<lang>/strings.ini`, music and
  * listing into the `[misc_music]` and `[misc_maptype]` sections where they stand. A value already
@@ -180,7 +159,7 @@ export function applyHeaderEdit(source: MapSource, edit: MapHeaderEdit): MapSour
   ] as const) {
     for (const language of MAP_TEXT_LANGUAGES) {
       const text = texts?.[language];
-      if (text !== undefined && text !== held[language]) next = setText(next, language, id, text);
+      if (text !== undefined && text !== held[language]) next = setMapString(next, language, id, text);
     }
   }
   if (edit.musicType !== undefined && (edit.musicType ?? undefined) !== current.musicType) {

@@ -7,6 +7,7 @@ import type {
   GfxInHouseProgram,
   GfxPattern,
   GfxPatternTransition,
+  GfxPointType,
   LandscapeAttachArea,
   LandscapeBlockArea,
   ParticleGfx,
@@ -251,6 +252,8 @@ export interface ContentIr {
   readonly gfxPatterns?: readonly GfxPattern[];
   /** The `[transition]` ground-overlay table - a decoded map's `transitions.types` names join onto it. */
   readonly gfxPatternTransitions?: readonly GfxPatternTransition[];
+  /** The `[pointtype]` families: which ground patterns a transition's edge joins. */
+  readonly gfxPointTypes?: readonly GfxPointType[];
   /** The per-logicType ground classes (`trianglepatterntypes.cif`) - the walk/build flags the map-collision
    *  join classes real ground by. */
   readonly trianglePatternTypes?: readonly TrianglePatternType[];

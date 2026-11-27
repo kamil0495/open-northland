@@ -23,6 +23,7 @@ import {
   type BrightnessField,
   type ElevationField,
   makeElevationField,
+  type ShadingRegion,
   WaterClock,
 } from '../../data/terrain/index.js';
 import {
@@ -363,6 +364,17 @@ export class WorldRenderer {
       elevation: this.elevation,
     });
     this.weatherSky.setMapSize(terrain.width, terrain.height);
+  }
+
+  /**
+   * Redraws the ground after lanes of the `terrain` given to {@link setTerrain} changed in place inside
+   * `region`: the elevation and brightness lanes, and with `ground` the ground patterns and transitions
+   * as well. The cost follows the region, not the map. Objects already placed keep the height they were
+   * lifted to.
+   */
+  refreshTerrain(terrain: SceneTerrain, region: ShadingRegion, ground = false): void {
+    this.elevation = makeElevationField(terrain.elevation, terrain.width, terrain.height);
+    this.terrain.refresh(terrain, region, this.elevation, ground);
   }
 
   /** The map's weather field, after {@link setTerrain} and again after every change; null for none. */

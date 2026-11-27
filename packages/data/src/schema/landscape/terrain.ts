@@ -76,6 +76,20 @@ export const GfxPattern = z.strictObject({
 export type GfxPattern = z.infer<typeof GfxPattern>;
 
 /**
+ * One `[pointtype]` from `transitions.cif`: a ground family whose edge draws a transition, and the
+ * {@link GfxPattern.editGroups} tag that puts a pattern in it. A {@link GfxPatternTransition.pointType}
+ * names one by {@link name}.
+ */
+export const GfxPointType = z.strictObject({
+  /** `name` - the point type (`meadow`, `water bright`); lookups ignore case. */
+  name: z.string(),
+  /** `patterngroup` - the `EditGroups` tag of the patterns in the family; lookups ignore case. */
+  patternGroup: z.string(),
+  source: Provenance.optional(),
+});
+export type GfxPointType = z.infer<typeof GfxPointType>;
+
+/**
  * One `[transition]` from `Data/engine2d/inis/patterntransitions/transitions.cif` - a translucent
  * 256×256 overlay blended over the base pattern where two ground families meet. Its RGB texture and
  * separate alpha-mask picture are composed into one RGBA page by the pipeline.

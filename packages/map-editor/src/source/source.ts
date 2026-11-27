@@ -5,6 +5,7 @@ import {
   type MapTree,
   mapFolderOf,
 } from '@open-northland/map-import';
+import type { TerrainPatch } from '../terrain/patch.js';
 
 export type MapEditFailure = 'no-map' | 'several-maps' | 'packed-file' | 'unencodable' | 'invalid-value';
 
@@ -24,6 +25,11 @@ export interface MapSource {
   readonly tree: MapTree;
   /** The folder's lower-cased key in `tree`, `''` for a map at the root. */
   readonly folder: string;
+  /**
+   * Terrain edits made since the folder was read, in order. The folder's map.dat stays as it was read;
+   * materialiseSource writes the edits into it.
+   */
+  readonly terrain?: readonly TerrainPatch[];
 }
 
 /** The only map folder of `tree`; a tree holding none or several is refused. */
@@ -60,7 +66,7 @@ export function writeSourceFile(
     const dat = source.tree.names.get(keyOf(source, [MAP_DAT_FILE])) ?? '';
     names.set(key, `${dat.slice(0, dat.length - MAP_DAT_FILE.length)}${segments.join('/')}`);
   }
-  return { tree: { files, names }, folder: source.folder };
+  return { ...source, tree: { files, names } };
 }
 
 /** The folder as `map-import` reads it, reporting recoverable problems to `onWarning`. */

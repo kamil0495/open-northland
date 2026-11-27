@@ -31,6 +31,15 @@ it, their history and the checks a map passes before it is saved. The browser UI
 - `source/`: `MapSource`, opening one map folder of a tree, reading and replacing a file.
 - `text/`: byte-preserving edits of the readable `.ini` and `.inc` files and their code pages.
 - `header/`: reading and editing a map's name, description, music and listing.
+- `missions/`: reading and editing plaintext `mission.inc` (`[MissionData]` triggers), remapping
+  `missionIndex` args when missions move, writing mission description strings into `strings.ini`,
+  and the cross-mission edge list the block editor draws.
+- `briefings/`: listing `NNNN.hlt` cutscene pages and editing labelled blocks in `briefings.txt`.
+- `terrain/`: the `map.dat` terrain as lanes (`lanes.ts`), a `TerrainDocument` that records an edit as a
+  `TerrainPatch` (`patch.ts`, `document.ts`), writing patches into `map.dat` (`materialise.ts`), and
+  the brushes in `tools/`. `derive/` recomputes the lanes that follow from heights and ground
+  (`docs/formats/MAPDAT.md`), `transitions/` lays the `emt1`..`emt4` transitions and `ground-edit.ts` ties
+  painting to both. A source carries its terrain edits as patches until a save materialises them.
 - `save/`: a `MapSource` laid out as a folder (with or without `opennorthland.json`) or a `.c2m` (`exportMapSource`), the files an edit changed since the last save, and what a layout without the additions file would drop. It returns bytes and paths; writing them is the shell's.
 - `history.ts`: undo and redo over `MapSource` values.
 - `validate.ts`: the conversion as a list of problems.

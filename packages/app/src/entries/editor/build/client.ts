@@ -1,4 +1,4 @@
-import type { MapSource, MapValidation } from '@open-northland/map-editor';
+import { type MapSource, type MapValidation, materialiseSource } from '@open-northland/map-editor';
 import { endpointPort, type SessionPort } from '../../../session/worker/port.js';
 import type { BuildArt, BuildReply, BuildRequest, BuiltWorld } from './protocol.js';
 
@@ -51,7 +51,8 @@ export function createBuildClient(art: BuildArt | null, port: SessionPort = spaw
   return {
     async validate(source) {
       const id = ++next;
-      const reply = await ask({ kind: 'validate', id, tree: source.tree, folder: source.folder });
+      const { tree, folder } = materialiseSource(source);
+      const reply = await ask({ kind: 'validate', id, tree, folder });
       if (reply.kind !== 'validated') throw new Error('the build worker answered another question');
       validationIds.set(reply.validation, id);
       return reply.validation;

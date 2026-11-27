@@ -42,3 +42,26 @@ export function decodeStringListChunk(chunk: MapDatChunk): string[] {
   }
   return out;
 }
+
+/** Inverse of {@link decodeStringListChunk}: `[u32 count]`, then `[u8 length][bytes][0x00]` per name. */
+export function encodeStringList(names: readonly string[]): Uint8Array {
+  let size = 4;
+  for (const name of names) {
+    if (name.length > 0xff)
+      throw new Error(`mapdat: name of ${name.length} characters is over the 255 a list holds`);
+    size += name.length + 2;
+  }
+  const out = new Uint8Array(size);
+  viewOf(out).setUint32(0, names.length, true);
+  let at = 4;
+  for (const name of names) {
+    out[at++] = name.length;
+    for (let i = 0; i < name.length; i++) {
+      const code = name.charCodeAt(i);
+      if (code > 0xff) throw new Error(`mapdat: name "${name}" is not Latin-1`);
+      out[at++] = code;
+    }
+    at++;
+  }
+  return out;
+}

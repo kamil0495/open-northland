@@ -26,8 +26,11 @@ export { DEFAULT_ROOT_NAME, type MapFolder, mapFolderOf } from './folder.js';
 export { excludeStringTableCopies, findMapFolders, mapIdFromPath } from './folders.js';
 export { type MapsIndexSource, mapsIndexEntry } from './index-entry.js';
 export {
+  BRIEFINGS_DIR,
+  BRIEFINGS_FILE,
   HEADER_FILES,
   HYPERTEXT_GRAPHICS_DIR,
+  hltPageFile,
   isMapTextFile,
   MAP_CIF_FILE,
   MAP_DAT_FILE,

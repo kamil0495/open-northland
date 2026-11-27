@@ -1,5 +1,5 @@
-import { BufferImageSource, Container, Mesh } from 'pixi.js';
-import { aabbIntersects, type Viewport } from '../../data/projection/index.js';
+import { BufferImageSource, Container, Mesh, type MeshGeometry } from 'pixi.js';
+import { aabbIntersects, TILE_HALF_H, type Viewport } from '../../data/projection/index.js';
 import type { RoadChanges, SceneTerrain } from '../../data/scene/index.js';
 import {
   type BrightnessField,
@@ -9,6 +9,8 @@ import {
   makeElevationField,
   makeWaterField,
   NO_WATER,
+  recomposeShadingCells,
+  type ShadingRegion,
   type WaterField,
 } from '../../data/terrain/index.js';
 import { type SectorSpan, sectorSpanOf, WEATHER_SECTOR_NODES } from '../../data/weather/field.js';
@@ -18,14 +20,15 @@ import {
   makeGroundCoverTexture,
   makeGroundCoverUniforms,
 } from '../weather/ground-cover-shading.js';
-import { buildFlat } from './build-flat.js';
-import { buildTextured } from './build-ground.js';
+import { buildFlat, flatMesher } from './build-flat.js';
+import { buildTextured, texturedMesher } from './build-ground.js';
 import { rebindCoverTexture } from './chunk-batcher.js';
 import {
   DEFAULT_TILE_COLOUR,
   dominantGroundColour,
   type LaneShading,
   liftFn,
+  TERRAIN_CHUNK_TILES,
   type TerrainChunk,
 } from './geometry.js';
 import { padLaneRows } from './lane-texture.js';
@@ -48,6 +51,17 @@ const ROW_ALIGN = 4;
 /** Cover texels are RGBA bytes: wet, snow and dust, then rain falling, which shades nothing alone. */
 const COVER_TEXEL_BYTES = 4;
 const COVER_SHADING_CHANNELS = 3;
+/** An edited cell moves the vertices and lift samples of the cells this far around it. */
+const MESH_REACH_CELLS = 2;
+
+/** What {@link TerrainLayer.set} was given, which {@link TerrainLayer.refresh} remeshes from. */
+interface BuiltTerrain {
+  readonly terrain: SceneTerrain;
+  readonly textures: TerrainTextureSet | undefined;
+  lane: LaneShading;
+  /** The composed shading lane; the baked lane itself when no slope shades it. */
+  shading: readonly number[] | undefined;
+}
 
 export class TerrainLayer {
   /** Its own Pixi render group: a block shown or hidden by {@link cull}, on a pan or for each portrait
@@ -86,6 +100,7 @@ export class TerrainLayer {
   private coverSectorsX = 0;
   private coverSectorsY = 0;
   private culled: Viewport | null = null;
+  private built: BuiltTerrain | null = null;
   private readonly coverSpan: SectorSpan = { x0: 0, x1: 0, y0: 0, y1: 0 };
 
   setEnhancedSampling(enabled: boolean): void {
@@ -157,6 +172,12 @@ export class TerrainLayer {
       textures !== undefined
         ? buildTextured(this.container, terrain, textures, elevation, brightness, lane)
         : buildFlat(this.container, terrain, elevation, brightness);
+    this.bindVertexColors(terrain);
+    this.built = { terrain, textures, lane, shading: shadingLane };
+    this.layRoads(terrain, textures, elevation, lane);
+  }
+
+  private bindVertexColors(terrain: SceneTerrain): void {
     this.vertexColors.bind(
       this.chunks.flatMap((chunk) =>
         chunk.container.children.flatMap((child) => (child instanceof Mesh ? [child.geometry] : [])),
@@ -164,17 +185,128 @@ export class TerrainLayer {
       2 * terrain.width,
       2 * terrain.height,
     );
-    if (textures !== undefined) {
-      this.roads = RoadLayer.create(
-        terrain,
-        textures,
-        liftFn(terrain, elevation),
-        lane,
-        this.chunks,
-        this.roadNodes,
-        this.roadContainer,
-      );
+  }
+
+  private layRoads(
+    terrain: SceneTerrain,
+    textures: TerrainTextureSet | undefined,
+    elevation: ElevationField,
+    lane: LaneShading,
+  ): void {
+    if (textures === undefined) return;
+    this.roads = RoadLayer.create(
+      terrain,
+      textures,
+      liftFn(terrain, elevation),
+      lane,
+      this.chunks,
+      this.roadNodes,
+      this.roadContainer,
+    );
+  }
+
+  /**
+   * Redraws the ground after the lanes `terrain` was {@link set} with changed in place inside `region`
+   * (cells, `x1` and `y1` exclusive): only the shading texels and the blocks the region reaches are
+   * rebuilt, so the cost follows the edit and not the map. `elevation` is the field made from the
+   * changed lane. With `groundChanged` the `ground` and `transitions` lanes changed too, and the water
+   * field is made again from `ground`.
+   */
+  refresh(
+    terrain: SceneTerrain,
+    region: ShadingRegion,
+    elevation: ElevationField,
+    groundChanged = false,
+  ): void {
+    const built = this.built;
+    if (built === null || built.terrain !== terrain) return;
+    const { width, height } = terrain;
+    if (groundChanged) {
+      this.water = makeWaterField(terrain.ground, width, height);
+      this.hasWater = this.water !== NO_WATER && this.brightnessTex !== undefined;
+      built.lane = { ...built.lane, water: this.water };
     }
+    let shading = built.shading;
+    if (shading !== undefined) {
+      // The lane is the baked one itself when the map is flat; an edit makes it a lane of its own.
+      if (shading === terrain.brightness) shading = [...shading];
+      if (terrain.elevation === undefined) {
+        for (let row = region.y0; row < region.y1; row++) {
+          for (let col = region.x0; col < region.x1; col++) {
+            (shading as number[])[row * width + col] = terrain.brightness?.[row * width + col] ?? 0;
+          }
+        }
+      } else {
+        recomposeShadingCells(
+          shading as number[],
+          terrain.brightness,
+          terrain.elevation,
+          width,
+          height,
+          region,
+        );
+      }
+      built.shading = shading;
+      this.field = makeBrightnessField(shading, width, height);
+      this.uploadShading(shading, region, width, height);
+    }
+    const mesher =
+      built.textures !== undefined
+        ? texturedMesher(terrain, built.textures, elevation, this.field, built.lane)
+        : flatMesher(terrain, elevation, this.field);
+    const reach = MESH_REACH_CELLS;
+    const dropped: MeshGeometry[] = [];
+    const laid: MeshGeometry[] = [];
+    for (const chunk of this.chunks) {
+      chunk.minY = chunk.r0 * TILE_HALF_H - elevation.maxLift;
+      const c1 = chunk.c0 + TERRAIN_CHUNK_TILES;
+      const r1 = chunk.r0 + TERRAIN_CHUNK_TILES;
+      if (c1 < region.x0 - reach || chunk.c0 >= region.x1 + reach) continue;
+      if (r1 < region.y0 - reach || chunk.r0 >= region.y1 + reach) continue;
+      const stale = chunk.container.removeChildren();
+      for (const child of stale) {
+        if (child instanceof Mesh) {
+          dropped.push(child.geometry);
+          child.geometry.destroy();
+          child.shader?.destroy();
+        }
+        child.destroy();
+      }
+      const lastCol = Math.min(chunk.c0 + TERRAIN_CHUNK_TILES, width) - 1;
+      const lastRow = Math.min(chunk.r0 + TERRAIN_CHUNK_TILES, height) - 1;
+      for (const child of mesher(chunk.c0, chunk.r0, lastCol, lastRow)) {
+        chunk.container.addChild(child);
+        if (child instanceof Mesh) laid.push(child.geometry);
+      }
+    }
+    this.vertexColors.swap(dropped, laid, 2 * width, 2 * height);
+    this.roads?.destroy();
+    this.roads = null;
+    this.layRoads(terrain, built.textures, elevation, built.lane);
+    this.culled = null;
+  }
+
+  /** Writes the recomposed texels of `region` into the shading texture and uploads it. */
+  private uploadShading(
+    shading: readonly number[],
+    region: ShadingRegion,
+    width: number,
+    height: number,
+  ): void {
+    const texture = this.brightnessTex;
+    if (texture === undefined) return;
+    const data = texture.resource as Uint8Array;
+    const stride = this.laneTexWidth;
+    const x0 = Math.max(0, region.x0 - 1);
+    const x1 = Math.min(width, region.x1 + 1);
+    for (let row = Math.max(0, region.y0 - 1); row < Math.min(height, region.y1 + 1); row++) {
+      for (let col = x0; col < x1; col++) data[row * stride + col] = shading[row * width + col] ?? 0;
+      // The padding repeats the last column, which the right-edge clamp relies on.
+      if (x1 === width)
+        for (let pad = width; pad < stride; pad++)
+          data[row * stride + pad] = shading[row * width + width - 1] ?? 0;
+    }
+    texture.update();
   }
 
   /** Take the road nodes (half-cell row-major ids) laid and lifted; the next {@link cull} re-meshes the
@@ -326,6 +458,7 @@ export class TerrainLayer {
 
   destroy(): void {
     this.culled = null;
+    this.built = null;
     this.roads?.destroy();
     this.roads = null;
     this.vertexColors.clear();

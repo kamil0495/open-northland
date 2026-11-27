@@ -8,15 +8,22 @@ const WORLD_FILES: readonly (readonly string[])[] = [
   ['player.inc'],
 ];
 
-/** Each world file's bytes, undefined where the folder has none; an unedited file is the same array. */
-export function worldFilesOf(source: MapSource): readonly (Uint8Array | undefined)[] {
-  return WORLD_FILES.map((path) => readSourceFile(source, path));
+/**
+ * What the drawn world is built from: each world file's bytes (undefined where the folder has none) and
+ * the terrain edits not yet written into `map.dat`. An unedited part is the same value as before.
+ */
+export type WorldInputs = readonly unknown[];
+
+export function worldFilesOf(source: MapSource): WorldInputs {
+  return [...WORLD_FILES.map((path) => readSourceFile(source, path)), source.terrain];
 }
 
-/** True when an edit left every file the drawn world is built from as it was. */
-export function sameWorldFiles(
-  a: readonly (Uint8Array | undefined)[],
-  b: readonly (Uint8Array | undefined)[],
-): boolean {
+/** True when an edit left everything the drawn world is built from as it was. */
+export function sameWorldFiles(a: WorldInputs, b: WorldInputs): boolean {
   return a.length === b.length && a.every((file, i) => file === b[i]);
+}
+
+/** True when `a` and `b` differ in the terrain edits only, which the scene already shows ground-wise. */
+export function onlyTerrainEdited(a: WorldInputs, b: WorldInputs): boolean {
+  return a.length === b.length && a.every((file, i) => i === a.length - 1 || file === b[i]);
 }

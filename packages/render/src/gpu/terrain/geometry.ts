@@ -90,10 +90,14 @@ export interface TerrainChunk {
   readonly c0: number;
   readonly r0: number;
   readonly minX: number;
-  readonly minY: number;
+  /** Lowered by {@link TerrainLayer.refresh} when an edit raises the map's highest ground. */
+  minY: number;
   readonly maxX: number;
   readonly maxY: number;
 }
+
+/** Meshes one block, given its inclusive tile range. */
+export type BlockMesher = (c0: number, r0: number, c1: number, r1: number) => TerrainChild[];
 
 /**
  * Split the grid into {@link TERRAIN_CHUNK_TILES}-square blocks, handing `meshBlock` each block's
@@ -104,17 +108,15 @@ export function buildChunks(
   parent: Container,
   terrain: SceneTerrain,
   maxLift: number,
-  meshBlock: (c0: number, r0: number, c1: number, r1: number) => TerrainChild[],
+  meshBlock: BlockMesher,
 ): TerrainChunk[] {
   const chunks: TerrainChunk[] = [];
   for (let r0 = 0; r0 < terrain.height; r0 += TERRAIN_CHUNK_TILES) {
     for (let c0 = 0; c0 < terrain.width; c0 += TERRAIN_CHUNK_TILES) {
       const c1 = Math.min(c0 + TERRAIN_CHUNK_TILES, terrain.width) - 1;
       const r1 = Math.min(r0 + TERRAIN_CHUNK_TILES, terrain.height) - 1;
-      const children = meshBlock(c0, r0, c1, r1);
-      if (children.length === 0) continue;
       const container = new Container();
-      for (const child of children) container.addChild(child);
+      for (const child of meshBlock(c0, r0, c1, r1)) container.addChild(child);
       parent.addChild(container);
       chunks.push({
         container,

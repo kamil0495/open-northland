@@ -1,21 +1,36 @@
-import { MapEditError } from '@open-northland/map-editor';
+import { type CellRegion, MapEditError } from '@open-northland/map-editor';
 import { currentLocale, formatMessage, mapTextLanguage, messages } from '../../i18n/index.js';
 import { createBusyOverlay, nextPaint } from './busy.js';
 import { node } from './dom.js';
 import { createHeaderPanel } from './header/header-panel.js';
+import { createMissionsPanel } from './missions/missions-panel.js';
 import { type OpenKind, pickMap } from './open-map.js';
 import { ALL_LAYERS, countLayers } from './preview/layers.js';
 import { createLayersPanel } from './preview/layers-panel.js';
-import { createMapPreview, type PreviewView } from './preview/map-preview.js';
-import { sameWorldFiles, worldFilesOf } from './preview/world-files.js';
+import { createMapPreview, type PointerTool, type PreviewView } from './preview/map-preview.js';
+import { onlyTerrainEdited, sameWorldFiles, type WorldInputs, worldFilesOf } from './preview/world-files.js';
 import { createProblemsPanel } from './problems-panel.js';
 import { createSaveController, type SaveOutcome } from './save/controller.js';
 import { createSaveDialogs, dialogOpen } from './save/dialogs.js';
 import { PartialWriteError, type PickedMap } from './save/origin.js';
 import { platformPicker } from './save/picker.js';
 import { EditorSession, type EditorView } from './session.js';
+import { createGroundTool } from './terrain/ground-tool.js';
+import { createHeightTool } from './terrain/height-tool.js';
+import { createTerrainPanel } from './terrain/terrain-panel.js';
 import { titleOf } from './title.js';
 import './editor.css';
+
+type EditorTool = 'header' | 'missions' | 'terrain';
+
+function unionOf(a: CellRegion, b: CellRegion): CellRegion {
+  return {
+    x0: Math.min(a.x0, b.x0),
+    y0: Math.min(a.y0, b.y0),
+    x1: Math.max(a.x1, b.x1),
+    y1: Math.max(a.y1, b.y1),
+  };
+}
 
 function isTextField(target: EventTarget | null): boolean {
   return (
@@ -26,8 +41,9 @@ function isTextField(target: EventTarget | null): boolean {
 }
 
 /**
- * The `?editor` entry: opens a map folder, shows its terrain and objects and edits its header. The map
- * is the folder's own files held in an {@link EditorSession}; the panels read it and write edits back.
+ * The `?editor` entry: opens a map folder, shows its terrain and objects and edits its header and
+ * mission script. The map is the folder's own files held in an {@link EditorSession}; the panels read
+ * it and write edits back.
  */
 export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchParams): Promise<void> {
   const copy = messages().editor;
@@ -42,10 +58,18 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   const problems = createProblemsPanel();
   root.append(top, rail, stage, props, problems.element);
 
+  let tool: EditorTool = 'header';
   const headerPanel = createHeaderPanel(mapTextLanguage(currentLocale()), (label, edit) =>
     session.editHeader(label, edit),
   );
-  props.append(headerPanel.element);
+  const missionsPanel = createMissionsPanel(
+    (label, edit) => session.editMissions(label, edit),
+    (label, edit) => session.editBriefing(label, edit),
+    mapTextLanguage(currentLocale()),
+  );
+  props.append(headerPanel.element, missionsPanel.element);
+  missionsPanel.element.hidden = true;
+  missionsPanel.canvas.hidden = true;
 
   const button = (label: string, className = 'ed-btn'): HTMLButtonElement => {
     const element = node('button', className, label);
@@ -75,7 +99,31 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     undoButton,
     redoButton,
   );
-  rail.append(node('div', 'ed-tool on', copy.toolHeader));
+  const headerTool = node('button', 'ed-tool on', copy.toolHeader);
+  headerTool.type = 'button';
+  const missionsTool = node('button', 'ed-tool', copy.toolMissions);
+  missionsTool.type = 'button';
+  const terrainTool = node('button', 'ed-tool', copy.toolTerrain);
+  terrainTool.type = 'button';
+  const setTool = (next: EditorTool): void => {
+    tool = next;
+    headerTool.classList.toggle('on', tool === 'header');
+    missionsTool.classList.toggle('on', tool === 'missions');
+    terrainTool.classList.toggle('on', tool === 'terrain');
+    headerPanel.element.hidden = tool !== 'header';
+    missionsPanel.element.hidden = tool !== 'missions';
+    missionsPanel.canvas.hidden = tool !== 'missions';
+    terrainPanel.element.hidden = tool !== 'terrain';
+    root.classList.toggle('ed-missions-open', tool === 'missions');
+    preview.setPointerTool(tool === 'terrain' ? terrainBrush : null);
+    if (tool === 'missions') {
+      requestAnimationFrame(() => missionsPanel.relayout());
+    }
+  };
+  headerTool.addEventListener('click', () => setTool('header'));
+  missionsTool.addEventListener('click', () => setTool('missions'));
+  terrainTool.addEventListener('click', () => setTool('terrain'));
+  rail.append(headerTool, missionsTool, terrainTool);
 
   const empty = node('div', 'ed-empty');
   const openError = node('div', 'ed-notice err');
@@ -97,7 +145,7 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   saveNotice.addEventListener('click', () => {
     saveNotice.hidden = true;
   });
-  stage.append(empty, status, flat, drawFailed, saveNotice, busy.element);
+  stage.append(empty, status, flat, drawFailed, saveNotice, busy.element, missionsPanel.canvas);
   document.body.append(root);
 
   // The buttons wake once the preview stands, so no early click opens a map nothing can draw.
@@ -129,7 +177,65 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   flat.hidden = !preview.flatGround;
   openButton.disabled = emptyOpen.disabled = openFileButton.disabled = emptyOpenFile.disabled = false;
   busy.hide();
-  addEventListener('resize', () => preview.invalidate());
+  addEventListener('resize', () => {
+    preview.invalidate();
+    if (tool === 'missions') missionsPanel.relayout();
+  });
+
+  const terrainPanel = createTerrainPanel(preview.groundPalette);
+  terrainPanel.element.hidden = true;
+  props.append(terrainPanel.element);
+  const terrainHost = {
+    document: () => session.terrainDocument(preview.terrainRules),
+    endStroke: (label: string) => session.endTerrainStroke(label),
+  };
+  const heightTool = createHeightTool(terrainPanel.height, {
+    ...terrainHost,
+    label: (kind) => copy.terrain.strokeLabels[kind as keyof typeof copy.terrain.strokeLabels],
+  });
+  const groundTool = createGroundTool(terrainPanel.ground, {
+    ...terrainHost,
+    label: copy.terrain.groundStroke,
+  });
+  /** The left button's tool follows the panel's tab; a stroke already begun finishes on the tool that began it. */
+  let stroking: PointerTool | null = null;
+  const terrainBrush: PointerTool = {
+    radius: () => (terrainPanel.tab() === 'height' ? heightTool : groundTool).radius(),
+    resize: (direction) => (terrainPanel.tab() === 'height' ? heightTool : groundTool).resize(direction),
+    down(cell) {
+      stroking = terrainPanel.tab() === 'height' ? heightTool : groundTool;
+      stroking.down(cell);
+    },
+    move: (cell) => stroking?.move(cell),
+    up() {
+      stroking?.up();
+      stroking = null;
+    },
+  };
+  // Terrain changes reach the scene once a frame, however many pointer events made them.
+  let pendingRegion: CellRegion | null = null;
+  let terrainFrame = 0;
+  const showTerrain = (region: CellRegion): void => {
+    const document = session.terrainDocument(preview.terrainRules);
+    if (document !== null) preview.refreshTerrain(region, document.lanes);
+  };
+  session.onTerrainChange((region) => {
+    pendingRegion = pendingRegion === null ? region : unionOf(pendingRegion, region);
+    if (terrainFrame !== 0) return;
+    terrainFrame = requestAnimationFrame(() => {
+      terrainFrame = 0;
+      const due = pendingRegion;
+      pendingRegion = null;
+      if (due !== null) showTerrain(due);
+    });
+  });
+  /** A rebuild that finished while a stroke was open shows the map as of the last commit: bring the stroke back. */
+  const refreshStrokeInProgress = (): void => {
+    const document = session.terrainDocument(preview.terrainRules);
+    if (session.strokeOpen && document !== null) {
+      showTerrain({ x0: 0, y0: 0, x1: document.width, y1: document.height });
+    }
+  };
 
   /** What the overlay says: the map being drawn, else the map being read, else nothing. */
   let reading = false;
@@ -140,25 +246,35 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     else busy.hide();
   };
 
-  let shownFiles: readonly (Uint8Array | undefined)[] | undefined;
+  let shownFiles: WorldInputs | undefined;
   let shownOpening = 0;
   let opening = 0;
 
-  const draw = async (documents: Parameters<typeof preview.show>[0], reframe: boolean): Promise<void> => {
+  /** `quiet` keeps the overlay off, for a rebuild the author does not wait for: the ground already shows the edit. */
+  const draw = async (
+    documents: Parameters<typeof preview.show>[0],
+    reframe: boolean,
+    quiet = false,
+  ): Promise<void> => {
     drawFailed.hidden = true;
-    drawing++;
-    updateBusy();
+    if (!quiet) {
+      drawing++;
+      updateBusy();
+    }
     await nextPaint();
     try {
       await preview.show(documents, reframe);
+      refreshStrokeInProgress();
     } catch (err: unknown) {
       drawFailed.textContent = formatMessage(copy.previewFailed, {
         reason: err instanceof Error ? err.message : String(err),
       });
       drawFailed.hidden = false;
     } finally {
-      drawing--;
-      updateBusy();
+      if (!quiet) {
+        drawing--;
+        updateBusy();
+      }
     }
   };
 
@@ -166,6 +282,7 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
 
   const render = (view: EditorView | null): void => {
     headerPanel.update(view);
+    missionsPanel.update(view, preview.content, mapTextLanguage(currentLocale()));
     problems.update(view);
     empty.hidden = view !== null;
     titleName.textContent = view === null ? copy.noMap : titleOf(view);
@@ -186,7 +303,7 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     redoButton.disabled = view?.redoLabel === undefined;
     redoButton.title =
       view?.redoLabel === undefined ? '' : formatMessage(copy.redoTitle, { label: view.redoLabel });
-    if (view === null || view.validating) return;
+    if (view === null || view.validating || session.strokeOpen) return;
     const files = worldFilesOf(view.source);
     const validation = view.validation;
     const map = validation?.map;
@@ -197,7 +314,9 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     }
     if (shownFiles !== undefined && sameWorldFiles(files, shownFiles) && shownOpening === opening) return;
     layersPanel.update(countLayers(map.terrain));
-    void draw({ terrain: map.terrain, script: map.script, validation }, shownOpening !== opening);
+    const quiet =
+      shownFiles !== undefined && shownOpening === opening && onlyTerrainEdited(files, shownFiles);
+    void draw({ terrain: map.terrain, script: map.script, validation }, shownOpening !== opening, quiet);
     shownFiles = files;
     shownOpening = opening;
   };

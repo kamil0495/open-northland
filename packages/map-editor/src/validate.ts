@@ -1,5 +1,6 @@
 import { type ConvertedMap, convertMapFolder, MapImportError } from '@open-northland/map-import';
 import type { MapSource } from './source/source.js';
+import { materialiseSource } from './terrain/materialise.js';
 
 export interface MapProblem {
   /** An `error` is a map the game would refuse; a `warning` is a file it goes without. */
@@ -20,7 +21,8 @@ export interface MapValidation {
 export async function validateMapSource(source: MapSource): Promise<MapValidation> {
   const problems: MapProblem[] = [];
   try {
-    const map = await convertMapFolder(source.tree, source.folder, {
+    const { tree, folder } = materialiseSource(source);
+    const map = await convertMapFolder(tree, folder, {
       provenance: 'user',
       onWarning: (message) => problems.push({ severity: 'warning', message }),
     });

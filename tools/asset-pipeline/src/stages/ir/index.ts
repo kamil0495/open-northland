@@ -14,6 +14,7 @@ import {
   extractParticles,
   extractPatterns,
   extractPatternTransitions,
+  extractPointTypes,
   extractSounds,
   extractTrianglePatternTypes,
 } from '@open-northland/formats/ini';
@@ -92,6 +93,7 @@ export async function buildIr(roots: SourceRoots): Promise<ContentSet> {
   });
   const transitionFile = 'Data/engine2d/inis/patterntransitions/transitions.cif';
   const gfxPatternTransitions = await loadCifTable(roots, transitionFile, extractPatternTransitions, []);
+  const gfxPointTypes = await loadCifTable(roots, transitionFile, extractPointTypes, []);
   const landscapeFile = 'Data/engine2d/inis/landscapes/landscapes.cif';
   const landscapeGfx = await loadCifTable(roots, landscapeFile, extractLandscapeGfx, []);
   const gatheringPipeline = buildGatheringPipeline(goods, landscapeGfx);
@@ -136,6 +138,7 @@ export async function buildIr(roots: SourceRoots): Promise<ContentSet> {
     gatheringPipeline,
     gfxPatterns,
     gfxPatternTransitions,
+    gfxPointTypes,
     terrainPatterns,
     trianglePatternTypes: triangleTypes,
     bobSequences,

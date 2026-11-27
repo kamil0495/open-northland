@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BRIGHTNESS_NEUTRAL, composeShadingLane } from '../../../src/data/terrain/index.js';
+import {
+  BRIGHTNESS_NEUTRAL,
+  composeShadingLane,
+  recomposeShadingCells,
+} from '../../../src/data/terrain/index.js';
 
 /** A 3×3 ramp rising left → right: its surface faces west (the normal tilts −x, toward the NW
  *  light), so it shades brighter than flat; the gradient is purely +x, so rows are identical. */
@@ -59,5 +63,20 @@ describe('composeShadingLane', () => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(255);
     }
+  });
+});
+
+describe('recomposeShadingCells', () => {
+  it('leaves the lane as a full recomposition of the changed elevation would', () => {
+    const width = 6;
+    const height = 5;
+    const baked = Array.from({ length: width * height }, (_, i) => 90 + (i % 7) * 10);
+    const elevation = Array.from({ length: width * height }, (_, i) => (i % width) * 3);
+    const lane = [...(composeShadingLane(baked, elevation, width, height) ?? [])];
+    elevation[2 * width + 3] = 60;
+    elevation[2 * width + 4] = 40;
+    baked[2 * width + 3] = 200;
+    recomposeShadingCells(lane, baked, elevation, width, height, { x0: 3, y0: 2, x1: 5, y1: 3 });
+    expect(lane).toEqual(composeShadingLane(baked, elevation, width, height));
   });
 });

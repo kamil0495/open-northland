@@ -28,7 +28,7 @@ import { VehicleGraphics } from '../graphics/vehicle-graphics.js';
 import { GfxWalkAtomic } from '../graphics/walk-anims.js';
 import { LandscapeGfx, LandscapeType } from '../landscape/objects.js';
 import { GatheringPipeline, TerrainPattern } from '../landscape/resolved.js';
-import { GfxPattern, GfxPatternTransition, TrianglePatternType } from '../landscape/terrain.js';
+import { GfxPattern, GfxPatternTransition, GfxPointType, TrianglePatternType } from '../landscape/terrain.js';
 import { MapInfo } from '../maps/info.js';
 import { IR_VERSION } from './ir-version.js';
 
@@ -67,6 +67,8 @@ export const ContentSet = z.strictObject({
   /** The `[transition]` overlay table (`transitions.cif`) a decoded map's `transitions.types` names
    *  join onto: the texture and six UV pairs per record. */
   gfxPatternTransitions: z.array(GfxPatternTransition).default([]),
+  /** The `[pointtype]` families of the same file: which ground patterns a transition's edge joins. */
+  gfxPointTypes: z.array(GfxPointType).default([]),
   terrainPatterns: z.array(TerrainPattern).default([]),
   /** The per-logicType ground classes (`trianglepatterntypes.cif`): the walk/build/water flags the
    *  map-collision join classes real ground by. */

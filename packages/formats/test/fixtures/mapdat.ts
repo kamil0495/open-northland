@@ -1,16 +1,6 @@
 import { encodeMapDat, encodeMapSize, packMapLayer } from '../../src/mapdat/index.js';
-import { le32 } from '../support/bytes.js';
 
-/** Encodes a name-dictionary payload: `[u32 count]` then per entry `[u8 len][bytes][0x00]`. */
-export function encodeStringList(names: readonly string[]): Uint8Array {
-  const bytes: number[] = [...le32(names.length)];
-  for (const n of names) {
-    bytes.push(n.length);
-    for (let i = 0; i < n.length; i++) bytes.push(n.charCodeAt(i) & 0xff);
-    bytes.push(0);
-  }
-  return Uint8Array.from(bytes);
-}
+export { encodeStringList } from '../../src/mapdat/index.js';
 
 /**
  * Builds a synthetic `map.dat`: an `lsiz` dims chunk + an `lmlt` landscape-object layer (a row-major

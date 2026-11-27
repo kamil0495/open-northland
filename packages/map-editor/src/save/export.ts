@@ -1,6 +1,7 @@
 import { MAP_ADDITIONS_FILE, MAP_ADDITIONS_VERSION } from '@open-northland/data';
 import { C2M_ROOT, encodeC2m } from '@open-northland/formats/c2m';
 import type { MapSource } from '../source/source.js';
+import { materialiseSource } from '../terrain/materialise.js';
 
 /** What a map is written as: the original layout in a folder, with or without the additions file, or
  *  the `.c2m` container the game's own map exporter produces. */
@@ -21,7 +22,8 @@ export type MapExport =
 const EMPTY_ADDITIONS = new TextEncoder().encode(`${JSON.stringify({ version: MAP_ADDITIONS_VERSION })}\n`);
 
 /** The files of the map folder, spelled as the source spells them, in the tree's order. */
-function folderFiles(source: MapSource): ExportedFile[] {
+function folderFiles(edited: MapSource): ExportedFile[] {
+  const source = materialiseSource(edited);
   const prefix = source.folder === '' ? '' : `${source.folder}/`;
   const files: ExportedFile[] = [];
   for (const [key, bytes] of source.tree.files) {

@@ -1,6 +1,7 @@
 import { Mesh, Texture } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { halfCellToScreen } from '../../../src/data/projection/index.js';
+import { makeElevationField } from '../../../src/data/terrain/index.js';
 import { TerrainLayer } from '../../../src/gpu/terrain/index.js';
 import type { TerrainTextureSet } from '../../../src/gpu/terrain/textures.js';
 import { useHeadlessShaderContext } from '../../support/shader-context.js';
@@ -104,5 +105,20 @@ it('starts a rebuilt map neutral and ignores border vertices outside the lattice
   const channels = meshes(layer).flatMap((mesh) => [...mesh.geometry.getBuffer('aVertexColor').data]);
   expect(channels.filter((channel) => channel === 1).length).toBeGreaterThan(0);
   expect(channels.every((channel) => channel === 1 || channel === TINT[0])).toBe(true);
+  layer.destroy();
+});
+
+it('keeps a tint across a partial refresh, on the meshes it rebuilt and on the ones it kept', () => {
+  const layer = new TerrainLayer();
+  layer.set(terrain);
+  layer.applyVertexColors(colorsWith([0, 0], [64, 0]));
+  const before = meshes(layer);
+  layer.refresh(terrain, { x0: 0, y0: 0, x1: 2, y1: 2 }, makeElevationField(undefined, 0, 0));
+  const after = meshes(layer);
+  expect(after[0]).not.toBe(before[0]);
+  expect(after.some((mesh) => before.includes(mesh))).toBe(true);
+  expect(Array.from(after[0]?.geometry.getBuffer('aVertexColor').data.slice(0, 3) ?? [])).toEqual(TINT);
+  layer.applyVertexColors(colorsWith());
+  expect(Array.from(after[0]?.geometry.getBuffer('aVertexColor').data.slice(0, 3) ?? [])).toEqual([1, 1, 1]);
   layer.destroy();
 });

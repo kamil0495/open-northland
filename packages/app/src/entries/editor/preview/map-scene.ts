@@ -1,6 +1,12 @@
 import type { ContentSet, MapScript, TerrainMapFile } from '@open-northland/data';
 import type { MapValidation } from '@open-northland/map-editor';
-import { makeElevationField, type TerrainTextureSet, type WorldRenderer } from '@open-northland/render';
+import {
+  makeElevationField,
+  type SceneTerrain,
+  type ShadingRegion,
+  type TerrainTextureSet,
+  type WorldRenderer,
+} from '@open-northland/render';
 import { halfCellMapFromCells, type WorldSnapshot } from '@open-northland/sim';
 import type { Application } from 'pixi.js';
 import { loadAmbientCreatures } from '../../../content/animal-gfx/index.js';
@@ -41,6 +47,12 @@ export interface MapScene {
   /** Hides or shows the kinds of object without rebuilding anything. */
   setLayers(layers: LayerVisibility): void;
   /**
+   * Redraws the ground inside `region` (cells) after the elevation and brightness lanes of the terrain it was
+   * built from changed in place, and with `ground` its patterns and transitions too. Placed objects keep the
+   * height they were lifted to until the scene is rebuilt.
+   */
+  refreshTerrain(region: ShadingRegion, ground: boolean): void;
+  /**
    * Adds the landscape and the animals after the ground has shown, a step at a time with the page
    * painting between. Stops as soon as `superseded` answers true.
    */
@@ -51,7 +63,12 @@ export interface MapScene {
 /** Adds what follows the ground; calls `landscapeBound` once the static layer holds the landscape. */
 type Populate = (superseded: () => boolean, landscapeBound: () => void) => Promise<void>;
 
-function sceneOf(renderer: WorldRenderer, full: WorldSnapshot, populate?: Populate): MapScene {
+function sceneOf(
+  renderer: WorldRenderer,
+  full: WorldSnapshot,
+  grid: SceneTerrain,
+  populate?: Populate,
+): MapScene {
   let layers = ALL_LAYERS;
   // Until the static layer draws the landscape, its harvestables would each draw as a pooled sprite.
   let landscapeBound = populate === undefined;
@@ -70,6 +87,7 @@ function sceneOf(renderer: WorldRenderer, full: WorldSnapshot, populate?: Popula
       renderer.setMapObjectsHidden(!next.landscape);
       reshow();
     },
+    refreshTerrain: (region, ground) => renderer.refreshTerrain(grid, region, ground),
     fill: (superseded) =>
       populate?.(superseded, () => {
         landscapeBound = true;
@@ -99,7 +117,7 @@ export async function buildMapScene(
   if (art === null) {
     const renderer = await createWorldRenderer(app, params, undefined);
     renderer.setTerrain(grid, undefined);
-    return sceneOf(renderer, runBareMap(0, halfCellMapFromCells(terrain)).snapshot());
+    return sceneOf(renderer, runBareMap(0, halfCellMapFromCells(terrain)).snapshot(), grid);
   }
 
   const { ir, content } = art;
@@ -157,5 +175,5 @@ export async function buildMapScene(
     if (superseded()) return;
     renderer.setGroundWaves(waves);
   };
-  return sceneOf(renderer, snapshot, populate);
+  return sceneOf(renderer, snapshot, grid, populate);
 }

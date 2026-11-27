@@ -212,6 +212,50 @@ walk graph splits. It is also saved stale on some maps: on `Oczy_Weza`, `Mroczny
 `FLAGOMANIA_1.0_01` its node counts disagree with the `laco` sizes, and on `KRAINA TYSISCA JEZIOR 1.1`
 an `lmtw` edge joins two lakes it numbers apart.
 
+## Re-deriving lanes after a terrain edit
+
+The map editor (`packages/map-editor/src/terrain/`) rewrites only the chunks a terrain edit changes
+and recomputes the derivable lanes the original game reads, so an edited map still plays there. Each
+rule below was written from the owned corpus and replayed on all 122 community maps by
+`packages/app/test/real-content/maps/terrain-derivations.test.ts`.
+
+| Lane | Rule | Agreement on the corpus |
+| --- | --- | --- |
+| `lmpa`, `lmpb` | the logic type of the triangle's pattern (`gfxPatterns` joined to `trianglePatternTypes`) | exact |
+| `embr` | for a cell, the heights of the cells around it shade its six triangles from a light direction; a void triangle does not shade (`brightnessAt`) | exact |
+| `lmtw` | `groundLattice`, see above | exact |
+| `lmco`, `laco` | runs of one ground joined by lattice edges; a run of 20 nodes or more is a continent. A recomputed lane keeps each run's earlier id | partitions match one to one on at least 95% of maps; at most 0.3% of nodes are void in one lane and not the other. The original keeps or drops runs of a few nodes by a rule the corpus does not settle, and keeps stale sizes |
+| `lmpr` | a node outside every continent costs 0, water or a road 1, land the whole-number mean of `moveresistance` over the walkable land triangles touching it | within 8% of nodes on average, mostly where the stored `lmco` is stale |
+| `lmms` | the moveable size of a node, from the walkable ground around it | fitted: within 2% of nodes on average, not exact |
+| `emt1`..`emt4` | see below | 99% of all layers, 95% of the layers the original filled |
+
+`lasw` (the pathfinding sector graph) and `lmsb` are not derived and are saved as they were; the
+editor warns that the original game may route units differently after a ground edit.
+
+### Transition lanes
+
+`emt1` and `emt3` hold the first and second stacked transition of triangle A, `emt2` and `emt4` those
+of triangle B; a value is `eatd index * 6 + variant` and 255 means none. A void triangle (logic type 0) has none. Where
+the ground families of a vertex's six triangles differ, a triangle lays one layer per family that
+reaches it: the topmost family (by the order of `ice, snow, meadow megadark, meadow, meadow dark,
+mountain, swamp, concrete, desertbrown d..a, mud, sand, water bright, water`) over the corners that
+touch it, then the next. The variant is picked by which of the triangle's corners the family covers,
+counted from the south-east corner round to the triangle's own (A: south-east, south-west, self; B:
+south-east, east, self): the six covers `1, 2, 3, 4, 5, 6` of the corner mask select variants
+`3, 4, 2, 5, 1, 0`. Roads and houses lay no transitions. Of the point type's transitions, the first
+two are used and one is chosen per triangle.
+
+Observation, not original behavior: the original rolls a die for that choice; the editor uses a hash of
+the triangle, so a repaint is repeatable. The priority order and the pick between two transitions of one
+family were fitted to the corpus, not read from a source.
+
+### Painting ground
+
+A palette entry is a `[pointtype]` pattern group. Its patterns are the group's commonest logic type.
+A group of tiled textures (`block <name> <block> <column> <row>`) paints the tiles of its first block
+repeating by cell, columns along x and rows along y; a group of plain patterns varies by a hash of the
+cell. The original's editor arranges the larger blocks too; the editor does not.
+
 ## Tests
 
 Container, dictionary, packed-layer, terrain, and conversion tests build synthetic chunk streams.

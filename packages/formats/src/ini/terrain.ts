@@ -1,7 +1,12 @@
 /**
  * Terrain GFX patterns and transitions.
  */
-import { GfxPattern, GfxPatternTransition, type TrianglePatternType } from '@open-northland/data';
+import {
+  GfxPattern,
+  GfxPatternTransition,
+  GfxPointType,
+  type TrianglePatternType,
+} from '@open-northland/data';
 import type { RuleSection } from './grammar.js';
 import { makeSource, normalizeAssetPath, type SourceRef } from './ir-fields.js';
 import { findProp, getInt, getIntRows, getIntTuple, getStr } from './props.js';
@@ -43,8 +48,8 @@ export function extractPatterns(sections: readonly RuleSection[], src: SourceRef
  * Extracts the `[transition]` ground-overlay records from `transitions.cif` into validated
  * {@link GfxPatternTransition} IR: an RGB texture plus a separate alpha-mask picture, and six repeated
  * `GfxCoordsA`/`GfxCoordsB` triangle-UV lines kept in file order because a map lane's `value % 6`
- * selects the pair positionally. The sibling `[pointtype]` editor sections are not extracted, and like
- * {@link extractPatterns} every record keeps its positional index.
+ * selects the pair positionally. The sibling `[pointtype]` sections come out of {@link extractPointTypes},
+ * and like {@link extractPatterns} every record keeps its positional index.
  */
 export function extractPatternTransitions(
   sections: readonly RuleSection[],
@@ -69,6 +74,19 @@ export function extractPatternTransitions(
         source: makeSource(src, 'transition'),
       }),
     );
+  }
+  return records;
+}
+
+/** Extracts the [pointtype] families of 	ransitions.cif; a section without both keys is skipped. */
+export function extractPointTypes(sections: readonly RuleSection[], src: SourceRef): GfxPointType[] {
+  const records: GfxPointType[] = [];
+  for (const sec of sections) {
+    if (sec.name !== 'pointtype') continue;
+    const name = getStr(sec, 'name');
+    const patternGroup = getStr(sec, 'patterngroup');
+    if (name === undefined || patternGroup === undefined) continue;
+    records.push(GfxPointType.parse({ name, patternGroup, source: makeSource(src, 'pointtype') }));
   }
   return records;
 }

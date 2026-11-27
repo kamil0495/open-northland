@@ -9,6 +9,7 @@ export function registerTerrainNodes(geometry: MeshGeometry, nodes: readonly num
 }
 
 interface ColorMesh {
+  readonly geometry: MeshGeometry;
   readonly buffer: Buffer;
   readonly colors: Float32Array;
   /** Node id per vertex, -1 for a border vertex outside the lattice. */
@@ -33,11 +34,27 @@ export class TerrainVertexColors {
   /** The multipliers last written per node; every vertex starts at neutral 1. */
   private applied = new Float32Array(0);
 
+  /** Starts over on `geometries`, every vertex neutral. */
   bind(geometries: readonly MeshGeometry[], nodesX: number, nodesY: number): void {
     this.clear();
+    this.swap([], geometries, nodesX, nodesY);
+  }
+
+  /**
+   * Drops the meshes of `removed` and takes `added` in their place, keeping the rest of the bound
+   * meshes and their applied multipliers; an added vertex starts at the multiplier of its node.
+   */
+  swap(
+    removed: readonly MeshGeometry[],
+    added: readonly MeshGeometry[],
+    nodesX: number,
+    nodesY: number,
+  ): void {
     this.nodeCount = nodesX * nodesY;
-    const meshes: ColorMesh[] = [];
-    for (const geometry of geometries) {
+    const gone = new Set(removed);
+    const meshes =
+      gone.size === 0 ? [...this.meshes] : this.meshes.filter((mesh) => !gone.has(mesh.geometry));
+    for (const geometry of added) {
       const coordinates = nodeCoordinates.get(geometry);
       if (coordinates === undefined) continue;
       const buffer = geometry.getBuffer('aVertexColor');
@@ -47,11 +64,17 @@ export class TerrainVertexColors {
       for (let v = 0; v < nodes.length; v++) {
         const hx = coordinates[2 * v] ?? -1;
         const hy = coordinates[2 * v + 1] ?? -1;
-        nodes[v] = hx >= 0 && hx < nodesX && hy >= 0 && hy < nodesY ? hy * nodesX + hx : -1;
+        const node = hx >= 0 && hx < nodesX && hy >= 0 && hy < nodesY ? hy * nodesX + hx : -1;
+        nodes[v] = node;
+        if (node >= 0 && this.applied.length > 0) {
+          for (let channel = 0; channel < RGB; channel++)
+            colors[v * RGB + channel] = this.applied[node * RGB + channel] ?? 1;
+        }
       }
-      meshes.push({ buffer, colors, nodes });
+      meshes.push({ geometry, buffer, colors, nodes });
     }
     this.meshes = meshes;
+    this.index = null;
   }
 
   /**
@@ -117,7 +140,8 @@ export class TerrainVertexColors {
         entries[2 * entry + 1] = v * RGB;
       }
     }
-    this.applied = new Float32Array(this.nodeCount * RGB).fill(1);
+    if (this.applied.length !== this.nodeCount * RGB)
+      this.applied = new Float32Array(this.nodeCount * RGB).fill(1);
     this.index = { nodeStart, entries };
     return this.index;
   }
