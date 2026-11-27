@@ -24,10 +24,11 @@ describe('visibleSize', () => {
 describe('fitCamera', () => {
   it('centres the whole map in the view', () => {
     const camera = fitCamera(bounds, { width: 500, height: 500 });
+    const scale = camera.scale ?? 1;
 
-    expect(camera.scale).toBeCloseTo(0.5);
-    expect(250 - (bounds.minX + bounds.width / 2) * camera.scale).toBeCloseTo(camera.offsetX);
-    expect(250 - (bounds.minY + bounds.height / 2) * camera.scale).toBeCloseTo(camera.offsetY);
+    expect(scale).toBeCloseTo(0.5);
+    expect(250 - (bounds.minX + bounds.width / 2) * scale).toBeCloseTo(camera.offsetX);
+    expect(250 - (bounds.minY + bounds.height / 2) * scale).toBeCloseTo(camera.offsetY);
   });
 
   it('does not magnify a small map past 1:1', () => {

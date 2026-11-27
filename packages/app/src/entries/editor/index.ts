@@ -1,9 +1,13 @@
-import { MapEditError, readSourceFile } from '@open-northland/map-editor';
+import { MapEditError } from '@open-northland/map-editor';
+import type { ConvertedMap } from '@open-northland/map-import';
 import { currentLocale, formatMessage, mapTextLanguage, messages } from '../../i18n/index.js';
 import { node } from './dom.js';
 import { createHeaderPanel } from './header/header-panel.js';
 import { pickMapFolder } from './open-folder.js';
+import { ALL_LAYERS, countLayers } from './preview/layers.js';
+import { createLayersPanel } from './preview/layers-panel.js';
 import { createMapPreview, type PreviewView } from './preview/map-preview.js';
+import { sameWorldFiles, worldFilesOf } from './preview/world-files.js';
 import { createProblemsPanel } from './problems-panel.js';
 import { EditorSession, type EditorView } from './session.js';
 import { titleOf } from './title.js';
@@ -63,9 +67,19 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   status.hidden = true;
   const flat = node('div', 'ed-flat', copy.previewFlat);
   flat.hidden = true;
-  stage.append(empty, status, flat);
+  const drawFailed = node('div', 'ed-draw-failed ed-notice err');
+  drawFailed.hidden = true;
+  let layers = ALL_LAYERS;
+  let shownMap: ConvertedMap | undefined;
+  const layersPanel = createLayersPanel(layers, (next) => {
+    layers = next;
+    if (shownMap !== undefined) show({ terrain: shownMap.terrain, script: shownMap.script, layers }, false);
+  });
+  stage.append(empty, status, layersPanel.element, flat, drawFailed);
   document.body.append(root);
 
+  // The buttons wake once the preview stands, so no early click opens a map nothing can draw.
+  openButton.disabled = emptyOpen.disabled = true;
   const preview = await createMapPreview(
     canvas,
     params,
@@ -87,11 +101,22 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     },
   );
   flat.hidden = !preview.flatGround;
+  openButton.disabled = emptyOpen.disabled = false;
   addEventListener('resize', () => preview.invalidate());
 
-  let shownTerrain: Uint8Array | undefined;
+  let shownFiles: readonly (Uint8Array | undefined)[] | undefined;
   let shownOpening = 0;
   let opening = 0;
+
+  const show = (documents: Parameters<typeof preview.show>[0], reframe: boolean): void => {
+    drawFailed.hidden = true;
+    preview.show(documents, reframe).catch((err: unknown) => {
+      drawFailed.textContent = formatMessage(copy.previewFailed, {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      drawFailed.hidden = false;
+    });
+  };
 
   const render = (view: EditorView | null): void => {
     headerPanel.update(view);
@@ -106,11 +131,14 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     redoButton.title =
       view?.redoLabel === undefined ? '' : formatMessage(copy.redoTitle, { label: view.redoLabel });
     if (view === null || view.validating) return;
-    const terrainFile = readSourceFile(view.source, ['map.dat']);
+    const files = worldFilesOf(view.source);
     const map = view.validation?.map;
-    if (map === undefined || (terrainFile === shownTerrain && shownOpening === opening)) return;
-    preview.show(map.terrain, shownOpening !== opening);
-    shownTerrain = terrainFile;
+    if (map === undefined) return;
+    if (shownFiles !== undefined && sameWorldFiles(files, shownFiles) && shownOpening === opening) return;
+    shownMap = map;
+    layersPanel.update(countLayers(map.terrain));
+    show({ terrain: map.terrain, script: map.script, layers }, shownOpening !== opening);
+    shownFiles = files;
     shownOpening = opening;
   };
   session.subscribe(render);
@@ -126,8 +154,10 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
         if (session.view?.dirty === true && !window.confirm(copy.discardConfirm)) return;
         openError.hidden = true;
         opening++;
-        shownTerrain = undefined;
-        preview.show(null, false);
+        shownFiles = undefined;
+        shownMap = undefined;
+        layersPanel.update(null);
+        show(null, false);
         try {
           session.open(name, tree);
         } catch (err) {

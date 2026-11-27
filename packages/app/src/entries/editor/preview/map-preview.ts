@@ -1,19 +1,14 @@
-import type { TerrainMapFile } from '@open-northland/data';
 import {
   type Camera,
   createWindowPixiApp,
-  type TerrainTextureSet,
   terrainWorldBounds,
   type WorldBounds,
-  type WorldRenderer,
 } from '@open-northland/render';
-import { halfCellMapFromCells, type WorldSnapshot } from '@open-northland/sim';
-import { loadRealTerrain, MissingTerrainError } from '../../../content/map/terrain.js';
-import { runBareMap, terrainSceneFor } from '../../../game/world/index.js';
 import { clampCameraToBounds, panCamera, zoomCameraAt } from '../../../view/camera/index.js';
-import { createWorldRenderer } from '../../../view/runtime/world-bootstrap.js';
 import { readStoredSettings, windowBacking } from '../../../view/settings/store.js';
+import { loadEditorArt } from './art.js';
 import { EDITOR_MIN_ZOOM, fitCamera, type ViewInset, visibleSize, windowCamera } from './frame.js';
+import { buildMapScene, type MapDocuments, type MapScene } from './map-scene.js';
 
 /** Per wheel notch, as in the game's view. */
 const WHEEL_ZOOM_STEP = 1.1;
@@ -27,27 +22,28 @@ export interface PreviewView {
 
 export interface MapPreview {
   /**
-   * Draws `terrain`, framing the whole map when `reframe` is set and keeping the author's view
-   * otherwise. `null` clears the view.
+   * Draws `documents`, framing the whole map when `reframe` is set and keeping the author's view
+   * otherwise; `null` clears the view. A call overtaken by a newer one draws nothing.
    */
-  show(terrain: TerrainMapFile | null, reframe: boolean): void;
+  show(documents: MapDocuments | null, reframe: boolean): Promise<void>;
   /** The panels moved or the window resized: the map's visible part changed. */
   invalidate(): void;
-  /** True when the ground drew from flat colours because the game's textures are not installed. */
+  /** True when the game's art is not installed, so the ground draws from flat colours and nothing else. */
   readonly flatGround: boolean;
   dispose(): void;
 }
 
 interface Shown {
+  readonly scene: MapScene;
   readonly bounds: WorldBounds;
   readonly width: number;
   readonly height: number;
 }
 
 /**
- * The editor's map view: the decoded terrain drawn by the game's own renderer, panned by dragging and
- * zoomed by the wheel inside the part of the window the panels leave free. The map has no entities of its
- * own here, so the snapshot is an unplayed bare world.
+ * The editor's map view: the map drawn by the game's own renderer, panned by dragging and zoomed by the
+ * wheel inside the part of the window the panels leave free. The map stands unplayed, as at the game's
+ * first frame, and is rebuilt when its terrain or placed objects change.
  */
 export async function createMapPreview(
   canvas: HTMLCanvasElement,
@@ -56,22 +52,14 @@ export async function createMapPreview(
   onView: (view: PreviewView | null) => void,
 ): Promise<MapPreview> {
   const app = await createWindowPixiApp(canvas, windowBacking(readStoredSettings(), window.devicePixelRatio));
-  const renderer: WorldRenderer = await createWorldRenderer(app, params, undefined);
-  let textures: TerrainTextureSet | undefined;
-  let flatGround = false;
-  try {
-    textures = await loadRealTerrain();
-  } catch (err) {
-    if (!(err instanceof MissingTerrainError)) throw err;
-    flatGround = true;
-  }
+  const art = await loadEditorArt(params);
 
   let shown: Shown | null = null;
-  let snapshot: WorldSnapshot | null = null;
   let camera: Camera = { offsetX: 0, offsetY: 0, scale: 1 };
   let dirty = false;
   let frame = 0;
   let drag: { readonly x: number; readonly y: number } | null = null;
+  let requests = 0;
 
   const viewSize = () => visibleSize(app.screen.width, app.screen.height, insetOf());
   const clamped = (next: Camera): Camera => {
@@ -98,9 +86,13 @@ export async function createMapPreview(
 
   const draw = (): void => {
     frame = requestAnimationFrame(draw);
-    if (!dirty || shown === null || snapshot === null) return;
+    if (!dirty || shown === null) return;
     dirty = false;
-    renderer.update({ snapshot, camera: windowCamera(camera, insetOf()), tick: 0 });
+    shown.scene.renderer.update({
+      snapshot: shown.scene.snapshot,
+      camera: windowCamera(camera, insetOf()),
+      tick: 0,
+    });
   };
   frame = requestAnimationFrame(draw);
 
@@ -136,19 +128,29 @@ export async function createMapPreview(
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
 
+  const retire = (): void => {
+    shown?.scene.dispose();
+    shown = null;
+  };
+
   return {
-    flatGround,
-    show(terrain, reframe) {
-      if (terrain === null) {
-        shown = null;
-        snapshot = null;
+    flatGround: art === null,
+    async show(documents, reframe) {
+      const request = ++requests;
+      if (documents === null) {
+        retire();
         report();
         return;
       }
+      const scene = await buildMapScene(app, params, documents, art);
+      if (request !== requests) {
+        scene.dispose();
+        return;
+      }
+      retire();
+      const { terrain } = documents;
       const bounds = terrainWorldBounds(terrain.width, terrain.height);
-      snapshot = runBareMap(0, halfCellMapFromCells(terrain)).snapshot();
-      renderer.setTerrain(terrainSceneFor(terrain), textures);
-      shown = { bounds, width: terrain.width, height: terrain.height };
+      shown = { scene, bounds, width: terrain.width, height: terrain.height };
       touch(reframe ? fitCamera(bounds, viewSize()) : camera);
     },
     invalidate() {
@@ -161,6 +163,7 @@ export async function createMapPreview(
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
+      retire();
       app.destroy(false, { children: true });
     },
   };

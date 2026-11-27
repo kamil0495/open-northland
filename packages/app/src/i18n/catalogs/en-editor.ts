@@ -18,7 +18,15 @@ export const enEditor = {
   noMapInFolder: 'No map folder was found in it.',
   severalMapsInFolder: 'It holds several maps; pick the folder of one map.',
   status: 'Map {width} x {height} | zoom {zoom}%',
-  previewFlat: 'Ground textures unavailable: flat colours',
+  previewFlat: 'Game content not installed: flat ground, no objects',
+  previewFailed: 'The map could not be drawn: {reason}',
+  layers: {
+    title: 'Show',
+    landscape: 'Landscape',
+    buildings: 'Buildings',
+    people: 'Settlers',
+    animalsAndVehicles: 'Animals and vehicles',
+  },
   header: {
     name: 'Name',
     description: 'Description',

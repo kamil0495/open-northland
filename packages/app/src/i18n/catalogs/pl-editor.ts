@@ -17,7 +17,15 @@ export const plEditor = {
   noMapInFolder: 'Nie znaleziono w nim folderu mapy.',
   severalMapsInFolder: 'Zawiera kilka map; wskaż folder jednej mapy.',
   status: 'Mapa {width} x {height} | powiększenie {zoom}%',
-  previewFlat: 'Brak tekstur terenu: płaskie kolory',
+  previewFlat: 'Brak zawartości gry: płaski teren, bez obiektów',
+  previewFailed: 'Nie udało się narysować mapy: {reason}',
+  layers: {
+    title: 'Pokaż',
+    landscape: 'Krajobraz',
+    buildings: 'Budynki',
+    people: 'Osadnicy',
+    animalsAndVehicles: 'Zwierzęta i pojazdy',
+  },
   header: {
     name: 'Nazwa',
     description: 'Opis',

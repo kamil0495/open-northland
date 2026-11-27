@@ -140,7 +140,37 @@
   color: var(--ed-muted);
   font-size: 12px;
 }
-.ed-flat {
+.ed-layers {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: grid;
+  gap: 4px;
+  background: rgba(20, 22, 26, 0.85);
+  border: 1px solid var(--ed-line);
+  border-radius: var(--ed-radius);
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.ed-layers b {
+  color: var(--ed-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ed-layer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ed-layer-count {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--ed-muted);
+}
+.ed-flat,
+.ed-draw-failed {
   position: absolute;
   left: 10px;
   top: 10px;

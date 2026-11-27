@@ -10,7 +10,7 @@ describe('problemsOf', () => {
   it('lists the refused edit before the importer findings', () => {
     const view = viewOf({
       refusal: 'not encodable',
-      validation: { map: undefined, problems: [{ severity: 'warning', message: 'odd' }] },
+      validation: { problems: [{ severity: 'warning', message: 'odd' }] },
     });
 
     expect(problemsOf(view)).toEqual([
