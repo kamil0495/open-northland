@@ -5,6 +5,16 @@ export {
   readMapHeader,
 } from './header/header.js';
 export { EditHistory, type MapEdit } from './history.js';
+export { type LostFeature, lostInFormat } from './save/capabilities.js';
+export {
+  changedFiles,
+  type ExportedFile,
+  exportedFiles,
+  exportMapSource,
+  folderLayoutOf,
+  type MapExport,
+  type SaveFormat,
+} from './save/export.js';
 export {
   MapEditError,
   type MapEditFailure,

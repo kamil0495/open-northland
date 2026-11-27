@@ -1,6 +1,7 @@
 import {
   applyHeaderEdit,
   EditHistory,
+  folderLayoutOf,
   MapEditError,
   type MapHeaderEdit,
   type MapHeaderView,
@@ -11,6 +12,7 @@ import {
   validateMapSource,
 } from '@open-northland/map-editor';
 import type { MapTree } from '@open-northland/map-import';
+import type { MapOrigin, SaveDestination } from './save/origin.js';
 
 /** What the editor shows of the map it holds; replaced, never mutated, on every change. */
 export interface EditorView {
@@ -23,6 +25,10 @@ export interface EditorView {
   /** True while `validation` still describes an earlier map than `source`. */
   readonly validating: boolean;
   readonly dirty: boolean;
+  /** What a plain Save does: the format and place the map came from, or was last saved to. */
+  readonly origin: MapOrigin;
+  /** The map as `origin` holds it, so a save can write only what changed; `null` when it holds none. */
+  readonly held: MapSource | null;
   readonly undoLabel: string | undefined;
   readonly redoLabel: string | undefined;
   /** Why the last edit was turned down; the map stayed as it was. Cleared by the next change. */
@@ -38,6 +44,8 @@ type Listener = (view: EditorView | null) => void;
 export class EditorSession {
   private history: EditHistory | null = null;
   private folderName = '';
+  private origin: MapOrigin = { format: 'folder', destination: null };
+  private held: MapSource | null = null;
   private header: MapHeaderView | null = null;
   private validation: MapValidation | null = null;
   private validatedSource: MapSource | null = null;
@@ -58,11 +66,21 @@ export class EditorSession {
     return () => this.listeners.delete(listener);
   }
 
-  /** Opens the one map of `tree`; throws a {@link MapEditError} when it holds none or several. */
-  open(folderName: string, tree: MapTree): void {
+  /**
+   * Opens the one map of `tree`; throws a {@link MapEditError} when it holds none or several. `from` and
+   * `destination` say where it came from and whether a save can go back there.
+   */
+  open(
+    folderName: string,
+    tree: MapTree,
+    from: 'folder' | 'archive' = 'folder',
+    destination: SaveDestination | null = null,
+  ): void {
     const source = openMapSource(tree);
     this.history = new EditHistory(source);
     this.folderName = folderName;
+    this.origin = { format: from === 'archive' ? 'c2m' : folderLayoutOf(source), destination };
+    this.held = destination === null ? null : source;
     this.validation = null;
     this.validatedSource = null;
     this.refusal = null;
@@ -97,6 +115,18 @@ export class EditorSession {
     this.changed();
   }
 
+  /**
+   * `source` was written to `origin`: it becomes the saved map, and a plain Save goes there from now on.
+   * An edit made while it was written stays unsaved.
+   */
+  markSaved(source: MapSource, origin: MapOrigin): void {
+    if (this.history === null) return;
+    this.history.markSaved(source);
+    this.origin = origin;
+    this.held = origin.destination === null ? null : source;
+    this.publish();
+  }
+
   /** The map moved on: reread what is derived from it and convert it again. */
   private changed(): void {
     const history = this.history;
@@ -129,6 +159,8 @@ export class EditorSession {
       validation: this.validation,
       validating: this.validatedSource !== history.current,
       dirty: history.dirty,
+      origin: this.origin,
+      held: this.held,
       undoLabel: history.undoLabel,
       redoLabel: history.redoLabel,
       refusal: this.refusal,

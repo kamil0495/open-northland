@@ -10,13 +10,18 @@ import type { PreviousShellRun } from './faults/shell-run.js';
 import type { ShellFault } from './faults/store.js';
 import {
   CANCEL_LOCAL_MAP_PICK_CHANNEL,
+  CHOOSE_MAP_FILE_CHANNEL,
+  CHOOSE_MAP_FOLDER_CHANNEL,
   COMMIT_MAPS_CHANNEL,
   DROP_LOCAL_MAP_CHANNEL,
   LIST_MAPS_CHANNEL,
+  OPEN_MAP_FILES_CHANNEL,
   PICK_LOCAL_MAP_CHANNEL,
   READ_MAP_CHANNEL,
   READ_MAP_FILE_CHANNEL,
   READ_MAP_SOURCE_CHANNEL,
+  WRITE_MAP_FILE_CHANNEL,
+  WRITE_MAP_FOLDER_CHANNEL,
 } from './maps/channels.js';
 import { ORIGINAL_GAME_STATUS_CHANNEL, PICK_ORIGINAL_GAME_CHANNEL } from './original-game/channels.js';
 import type { OriginalGamePick, OriginalGameStatus } from './original-game/gate.js';
@@ -72,6 +77,14 @@ contextBridge.exposeInMainWorld('desktop', {
     readMap: (mapId: unknown) => ipcRenderer.invoke(READ_MAP_CHANNEL, mapId),
     commit: (drop: unknown, put: unknown, sources: unknown) =>
       ipcRenderer.invoke(COMMIT_MAPS_CHANNEL, drop, put, sources),
+  },
+  mapFiles: {
+    open: (kind: unknown) => ipcRenderer.invoke(OPEN_MAP_FILES_CHANNEL, kind),
+    chooseFolder: () => ipcRenderer.invoke(CHOOSE_MAP_FOLDER_CHANNEL),
+    chooseFile: (suggestedName: unknown) => ipcRenderer.invoke(CHOOSE_MAP_FILE_CHANNEL, suggestedName),
+    writeFolder: (token: unknown, files: unknown) =>
+      ipcRenderer.invoke(WRITE_MAP_FOLDER_CHANNEL, token, files),
+    writeFile: (token: unknown, bytes: unknown) => ipcRenderer.invoke(WRITE_MAP_FILE_CHANNEL, token, bytes),
   },
   faults: {
     pending: (): Promise<ShellFault[]> => ipcRenderer.invoke(PENDING_FAULTS_CHANNEL),

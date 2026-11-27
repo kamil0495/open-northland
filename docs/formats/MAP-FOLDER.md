@@ -25,6 +25,22 @@ CP1250, `text/rus` as CP1251 and `text/ita` as CP1252. A file the importer does 
 The map's id comes from its folder name (lower-cased, runs of other characters as `_`), or from the
 import that installs it. Nothing inside the folder names the map's identity.
 
+## Saving from the editor
+
+The map editor writes a map in one of three layouts: the folder above without `opennorthland.json`, the
+same folder with it, or a single `.c2m` (the container the original's map exporter writes: a header,
+directory and file records, then the blobs, every path rooted at `currentusermap\`). A `.c2m` and a
+folder without the additions file have no place for what `opennorthland.json` carries, so the editor
+names what a save would drop (`mode`, `roomDefaults`, `objects`, each module) and asks first.
+
+Saving writes the files the editor read and no others: opening a map and saving it unchanged gives the
+same bytes per file, and writing into the folder it came from replaces only the files an edit changed
+and never deletes one. Files the importer ignores (fonts, palettes, pictures of other tools) are not
+read, so a `.c2m` saved from a `.c2m` does not carry them. Byte-level evidence for the container: decoding
+and encoding again reproduces the header, directory records and file records of all 28 `.c2m` files
+of an owned copy; the originals place the blobs in another order, which the game's offsets make
+irrelevant.
+
 ## `opennorthland.json`
 
 UTF-8 JSON, strict: an unknown key, a wrong type or a value out of its bounds refuses the whole map

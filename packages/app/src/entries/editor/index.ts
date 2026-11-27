@@ -3,12 +3,16 @@ import { currentLocale, formatMessage, mapTextLanguage, messages } from '../../i
 import { createBusyOverlay, nextPaint } from './busy.js';
 import { node } from './dom.js';
 import { createHeaderPanel } from './header/header-panel.js';
-import { pickMapFolder } from './open-folder.js';
+import { type OpenKind, pickMap } from './open-map.js';
 import { ALL_LAYERS, countLayers } from './preview/layers.js';
 import { createLayersPanel } from './preview/layers-panel.js';
 import { createMapPreview, type PreviewView } from './preview/map-preview.js';
 import { sameWorldFiles, worldFilesOf } from './preview/world-files.js';
 import { createProblemsPanel } from './problems-panel.js';
+import { createSaveController, type SaveOutcome } from './save/controller.js';
+import { createSaveDialogs, dialogOpen } from './save/dialogs.js';
+import { PartialWriteError, type PickedMap } from './save/origin.js';
+import { platformPicker } from './save/picker.js';
 import { EditorSession, type EditorView } from './session.js';
 import { titleOf } from './title.js';
 import './editor.css';
@@ -49,6 +53,10 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     return element;
   };
   const openButton = button(copy.open, 'ed-btn primary');
+  const openFileButton = button(copy.openFile);
+  const saveButton = button(copy.save.save);
+  const saveAsButton = button(copy.save.saveAs);
+  saveAsButton.title = copy.save.saveAsTitle;
   const undoButton = button(copy.undo);
   const redoButton = button(copy.redo);
   const titleName = node('span', 'ed-title-name', copy.noMap);
@@ -56,14 +64,27 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   dirtyMark.hidden = true;
   const title = node('span', 'ed-title');
   title.append(titleName, dirtyMark);
-  top.append(node('b', '', copy.title), title, node('span', 'ed-spacer'), openButton, undoButton, redoButton);
+  top.append(
+    node('b', '', copy.title),
+    title,
+    node('span', 'ed-spacer'),
+    openButton,
+    openFileButton,
+    saveButton,
+    saveAsButton,
+    undoButton,
+    redoButton,
+  );
   rail.append(node('div', 'ed-tool on', copy.toolHeader));
 
   const empty = node('div', 'ed-empty');
   const openError = node('div', 'ed-notice err');
   openError.hidden = true;
   const emptyOpen = button(copy.open, 'ed-btn primary');
-  empty.append(node('h1', '', copy.empty.title), node('p', '', copy.empty.detail), openError, emptyOpen);
+  const emptyOpenFile = button(copy.openFile);
+  const emptyActions = node('div', 'ed-empty-actions');
+  emptyActions.append(emptyOpen, emptyOpenFile);
+  empty.append(node('h1', '', copy.empty.title), node('p', '', copy.empty.detail), openError, emptyActions);
   const status = node('div', 'ed-status');
   status.hidden = true;
   const flat = node('div', 'ed-flat', copy.previewFlat);
@@ -71,11 +92,16 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   const drawFailed = node('div', 'ed-draw-failed ed-notice err');
   drawFailed.hidden = true;
   const busy = createBusyOverlay();
-  stage.append(empty, status, flat, drawFailed, busy.element);
+  const saveNotice = node('div', 'ed-notice ed-save-notice');
+  saveNotice.hidden = true;
+  saveNotice.addEventListener('click', () => {
+    saveNotice.hidden = true;
+  });
+  stage.append(empty, status, flat, drawFailed, saveNotice, busy.element);
   document.body.append(root);
 
   // The buttons wake once the preview stands, so no early click opens a map nothing can draw.
-  openButton.disabled = emptyOpen.disabled = true;
+  openButton.disabled = emptyOpen.disabled = openFileButton.disabled = emptyOpenFile.disabled = true;
   busy.show(copy.busy.content);
   await nextPaint();
   const preview = await createMapPreview(
@@ -101,7 +127,7 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
   const layersPanel = createLayersPanel(ALL_LAYERS, (next) => preview.setLayers(next));
   stage.append(layersPanel.element);
   flat.hidden = !preview.flatGround;
-  openButton.disabled = emptyOpen.disabled = false;
+  openButton.disabled = emptyOpen.disabled = openFileButton.disabled = emptyOpenFile.disabled = false;
   busy.hide();
   addEventListener('resize', () => preview.invalidate());
 
@@ -136,6 +162,8 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     }
   };
 
+  let saving = false;
+
   const render = (view: EditorView | null): void => {
     headerPanel.update(view);
     problems.update(view);
@@ -145,6 +173,16 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     undoButton.disabled = view?.undoLabel === undefined;
     undoButton.title =
       view?.undoLabel === undefined ? '' : formatMessage(copy.undoTitle, { label: view.undoLabel });
+    const unsavable = view === null || view.validation?.problems.some((p) => p.severity === 'error') === true;
+    saveButton.disabled = saveAsButton.disabled = unsavable || saving;
+    saveButton.title =
+      view === null
+        ? ''
+        : unsavable
+          ? copy.save.blockedByErrors
+          : view.origin.destination === null
+            ? copy.save.saveAsTitle
+            : formatMessage(copy.save.saveTitle, { name: view.origin.destination.name });
     redoButton.disabled = view?.redoLabel === undefined;
     redoButton.title =
       view?.redoLabel === undefined ? '' : formatMessage(copy.redoTitle, { label: view.redoLabel });
@@ -170,9 +208,10 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     openError.textContent = message;
     openError.hidden = false;
   };
-  const openFolder = async (name: string, tree: Parameters<EditorSession['open']>[1]): Promise<void> => {
+  const openMap = async ({ name, tree, from, destination }: PickedMap): Promise<void> => {
     if (session.view?.dirty === true && !window.confirm(copy.discardConfirm)) return;
     openError.hidden = true;
+    saveNotice.hidden = true;
     opening++;
     shownFiles = undefined;
     layersPanel.update(null);
@@ -181,7 +220,7 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
     updateBusy();
     await nextPaint();
     try {
-      session.open(name, tree);
+      session.open(name, tree, from, destination);
     } catch (err) {
       reading = false;
       updateBusy();
@@ -195,9 +234,10 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
       );
     }
   };
-  const choose = (): void => {
-    pickMapFolder(
-      ({ name, tree }) => void openFolder(name, tree),
+  const choose = (kind: OpenKind) => (): void => {
+    pickMap(
+      kind,
+      (picked) => void openMap(picked),
       (err: unknown) => {
         failOpen(
           formatMessage(copy.openFailed, { reason: err instanceof Error ? err.message : String(err) }),
@@ -205,14 +245,68 @@ export async function renderEditor(canvas: HTMLCanvasElement, params: URLSearchP
       },
     );
   };
-  openButton.addEventListener('click', choose);
-  emptyOpen.addEventListener('click', choose);
+  openButton.addEventListener('click', choose('folder'));
+  emptyOpen.addEventListener('click', choose('folder'));
+  openFileButton.addEventListener('click', choose('file'));
+  emptyOpenFile.addEventListener('click', choose('file'));
+  const saver = createSaveController(session, createSaveDialogs(root), platformPicker());
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const announce = (outcome: SaveOutcome): void => {
+    clearTimeout(noticeTimer);
+    if (outcome.kind === 'cancelled') return;
+    saveNotice.hidden = false;
+    if (outcome.kind === 'saved') {
+      saveNotice.className = 'ed-notice ok ed-save-notice';
+      const { name, download } = outcome.destination;
+      saveNotice.textContent = formatMessage(download === true ? copy.save.downloaded : copy.save.saved, {
+        name,
+      });
+      noticeTimer = setTimeout(() => {
+        saveNotice.hidden = true;
+      }, 5000);
+      return;
+    }
+    saveNotice.className = 'ed-notice err ed-save-notice';
+    const { error } = outcome;
+    const reason = error instanceof Error ? error.message : String(error);
+    saveNotice.textContent =
+      error instanceof PartialWriteError
+        ? formatMessage(copy.save.partial, {
+            written: error.written.length,
+            total: error.total,
+            failed: error.failed,
+            reason,
+          })
+        : formatMessage(copy.save.failed, { reason });
+  };
+  const run = async (action: () => Promise<SaveOutcome>): Promise<void> => {
+    if (saving) return;
+    saving = true;
+    render(session.view);
+    saveNotice.hidden = true;
+    try {
+      announce(await action());
+    } finally {
+      saving = false;
+      render(session.view);
+    }
+  };
+  const save = (): Promise<void> => run(() => saver.save());
+  const saveAs = (): Promise<void> => run(() => saver.saveAs());
+  saveButton.addEventListener('click', () => void save());
+  saveAsButton.addEventListener('click', () => void saveAs());
   undoButton.addEventListener('click', () => session.undo());
   redoButton.addEventListener('click', () => session.redo());
 
   addEventListener('keydown', (event) => {
-    if (isTextField(event.target) || !(event.ctrlKey || event.metaKey)) return;
+    if (dialogOpen() || !(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
+    if (key === 's') {
+      event.preventDefault();
+      if (!saveButton.disabled) void (event.shiftKey ? saveAs() : save());
+      return;
+    }
+    if (isTextField(event.target)) return;
     if (key === 'z' && !event.shiftKey) session.undo();
     else if (key === 'y' || (key === 'z' && event.shiftKey)) session.redo();
     else return;

@@ -12,7 +12,7 @@ interface Step {
 /** The map an editing session holds, with what it can undo and redo. */
 export class EditHistory {
   private state: MapSource;
-  private saved: MapSource;
+  private savedState: MapSource;
   private undoSteps: Step[] = [];
   private redoSteps: Step[] = [];
 
@@ -22,7 +22,7 @@ export class EditHistory {
     private readonly limit = 200,
   ) {
     this.state = initial;
-    this.saved = initial;
+    this.savedState = initial;
   }
 
   get current(): MapSource {
@@ -31,7 +31,7 @@ export class EditHistory {
 
   /** Whether the map differs from the one last saved (or opened). */
   get dirty(): boolean {
-    return this.state !== this.saved;
+    return this.state !== this.savedState;
   }
 
   /** The label of the step `undo` would take back. */
@@ -73,8 +73,8 @@ export class EditHistory {
     return true;
   }
 
-  /** Marks the current map as the saved one, as after writing it out. */
-  markSaved(): void {
-    this.saved = this.state;
+  /** Marks `source` as the saved map, as after writing it out; an edit made meanwhile stays unsaved. */
+  markSaved(source: MapSource = this.state): void {
+    this.savedState = source;
   }
 }

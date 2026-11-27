@@ -50,6 +50,17 @@ describe('EditHistory', () => {
     expect(history.dirty).toBe(false);
   });
 
+  it('leaves an edit made while saving unsaved', () => {
+    const history = new EditHistory(base);
+    history.apply('first', withNote('a'));
+    const written = history.current;
+    history.apply('second', withNote('b'));
+    history.markSaved(written);
+    expect(history.dirty).toBe(true);
+    history.undo();
+    expect(history.dirty).toBe(false);
+  });
+
   it('records nothing for an edit that changes nothing, or that throws', () => {
     const history = new EditHistory(base);
     history.apply('nothing', (source) => source);

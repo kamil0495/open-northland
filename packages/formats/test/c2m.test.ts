@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { decodeC2m, isC2m } from '../src/c2m.js';
+import { decodeC2m, encodeC2m as encodeStored, isC2m } from '../src/c2m.js';
 import { C2M_ROOT, encodeC2m } from './fixtures/c2m.js';
 import { le32 } from './support/bytes.js';
 
 const MAP_DAT = Uint8Array.from([1, 2, 3, 4, 5]);
 const STRINGS = Uint8Array.from([9, 8, 7]);
+
+describe('encodeC2m', () => {
+  it('writes the files in the order given, and decoding then encoding again gives the same bytes', () => {
+    const files = [
+      { name: `\\\\text\\\\pol\\\\strings.ini`, bytes: STRINGS },
+      { name: `\\\\map.dat`, bytes: MAP_DAT },
+      { name: `\\\\empty.inc`, bytes: new Uint8Array() },
+    ];
+    const bytes = encodeStored(files);
+
+    const decoded = decodeC2m(bytes);
+    expect(decoded.map((f) => f.name)).toEqual(files.map((f) => f.name));
+    expect(decoded.map((f) => Array.from(f.bytes))).toEqual(files.map((f) => Array.from(f.bytes)));
+    expect(encodeStored(decoded)).toEqual(bytes);
+  });
+});
 
 describe('decodeC2m', () => {
   it('round-trips the directory and blobs, backslash names as stored', () => {

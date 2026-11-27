@@ -13,7 +13,7 @@
 | `?icons` | Sprite-frame gallery |
 | `?sounds` | Sound studio using the game's mixer |
 | `?shot` | Screenshot harness entry |
-| `?editor` | Map editor: open a map folder, preview its terrain and placed objects, edit the header with undo/redo |
+| `?editor` | Map editor: open a map folder or a `.c2m`/`.zip`/`.rar`, preview its terrain and placed objects, edit the header with undo/redo, save (Ctrl+S) in the format and place it was opened from, or save as a folder, a folder with `opennorthland.json` or a `.c2m`. Chromium writes into the picked folder or file (File System Access); other browsers download a `.zip` or `.c2m` |
 
 Common options:
 

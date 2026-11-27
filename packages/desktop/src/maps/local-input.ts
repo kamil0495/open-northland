@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { DEFAULT_IMPORT_LIMITS, isMapTreePath, MapImportError } from '@open-northland/map-import/input';
+import type { MapTarget, MapTargetKind } from './save-targets.js';
 
 export type LocalMapBytes =
   | { readonly kind: 'archive'; readonly name: string; readonly bytes: Uint8Array }
@@ -11,7 +12,7 @@ export type LocalMapBytes =
       readonly files: readonly { readonly path: string; readonly bytes: Uint8Array }[];
     };
 export type LocalMapPick =
-  | { readonly kind: 'picked'; readonly input: LocalMapBytes }
+  | { readonly kind: 'picked'; readonly input: LocalMapBytes; readonly target?: MapTarget }
   | { readonly kind: 'cancelled' }
   | {
       readonly kind: 'failed';
@@ -142,7 +143,14 @@ export async function readPickedMap(
   return { kind, name, files };
 }
 
-export function createLocalMapPicker(show: (kind: 'archive' | 'folder') => Promise<string | undefined>) {
+/**
+ * `remember` keeps a pick's path for writing back, as the editor needs; it is asked only for a folder
+ * and a `.c2m`, the two a map can be saved over.
+ */
+export function createLocalMapPicker(
+  show: (kind: 'archive' | 'folder') => Promise<string | undefined>,
+  remember?: (path: string, kind: MapTargetKind) => MapTarget | undefined,
+) {
   let active: AbortController | null = null;
   async function run(rawKind: unknown, droppedPath?: string): Promise<LocalMapPick> {
     if (rawKind !== 'archive' && rawKind !== 'folder') throw new Error('Invalid picker kind');
@@ -154,10 +162,9 @@ export function createLocalMapPicker(show: (kind: 'archive' | 'folder') => Promi
       if (path === undefined || controller.signal.aborted) return { kind: 'cancelled' };
       const kind =
         droppedPath === undefined ? rawKind : (await lstat(path)).isDirectory() ? 'folder' : 'archive';
-      return {
-        kind: 'picked',
-        input: parseLocalMapBytes(await readPickedMap(path, kind, controller.signal)),
-      };
+      const input = parseLocalMapBytes(await readPickedMap(path, kind, controller.signal));
+      const target = remember?.(path, kind === 'folder' ? 'folder' : 'file');
+      return target === undefined ? { kind: 'picked', input } : { kind: 'picked', input, target };
     } catch (error) {
       if (controller.signal.aborted) return { kind: 'cancelled' };
       return {

@@ -24,6 +24,7 @@ import {
   READ_MAP_FILE_CHANNEL,
   READ_MAP_SOURCE_CHANNEL,
 } from '../maps/channels.js';
+import { registerMapFiles } from '../maps/files-ipc.js';
 import { createLocalMapPicker } from '../maps/local-input.js';
 import { createDesktopMapStore } from '../maps/store.js';
 import { ORIGINAL_GAME_STATUS_CHANNEL, PICK_ORIGINAL_GAME_CHANNEL } from '../original-game/channels.js';
@@ -229,6 +230,7 @@ export function createWindow({
     if (!fromGame(event)) throw new Error('Refused');
     return maps.commit(drop, put, sources);
   });
+  registerMapFiles(win, fromGame);
   watchWindowFaults(win, { store: faults, startUrl, fromGame, run });
   win.on('enter-full-screen', () => win.webContents.send(FULLSCREEN_CHANGED_CHANNEL, true));
   win.on('leave-full-screen', () => win.webContents.send(FULLSCREEN_CHANGED_CHANNEL, false));

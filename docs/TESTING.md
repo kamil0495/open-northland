@@ -406,6 +406,10 @@ The relayed-session runs in `test:content` play a few hundred ticks by default; 
 lengthens them. `relay-map-parity.test.ts` is more than half of the suite's runtime, so `test:content`
 skips it unless `ON_RELAY_PARITY=on`; the release check runs it.
 
+`editor-roundtrip.test.ts` reads the maps of the data pack (`ON_DATA_ROOT`) and checks that the map
+editor's save gives back every file byte for byte. With `ON_C2M_DIR` set to a folder of an owned
+copy's `.c2m` files it also checks the container encoder against them.
+
 ## Mission playtests
 
 A mission playtest drives one real map's script to its end and reports what a player would meet on

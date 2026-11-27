@@ -31,6 +31,7 @@ it, their history and the checks a map passes before it is saved. The browser UI
 - `source/`: `MapSource`, opening one map folder of a tree, reading and replacing a file.
 - `text/`: byte-preserving edits of the readable `.ini` and `.inc` files and their code pages.
 - `header/`: reading and editing a map's name, description, music and listing.
+- `save/`: a `MapSource` laid out as a folder (with or without `opennorthland.json`) or a `.c2m` (`exportMapSource`), the files an edit changed since the last save, and what a layout without the additions file would drop. It returns bytes and paths; writing them is the shell's.
 - `history.ts`: undo and redo over `MapSource` values.
 - `validate.ts`: the conversion as a list of problems.
 

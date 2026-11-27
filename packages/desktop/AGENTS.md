@@ -13,7 +13,8 @@ converted content over the `app://` protocol. The root [`AGENTS.md`](../../AGENT
   subscribe), `window.desktop.cursorConfine` (set the mode; present only where the shell holds the
   cursor), `window.desktop.originalGame` (status, pick a folder), `window.desktop.maps`
   (pick/drop/cancel a local file or folder, list records, read a map snapshot, file or retained source,
-  commit maps and source together) and `window.desktop.faults` (pending faults, clear by id, build
+  commit maps and source together), `window.desktop.mapFiles` (the map editor's open, choose-where-to-save
+  and write calls) and `window.desktop.faults` (pending faults, clear by id, build
   versions and machine facts, how the previous run ended), which the app feature-detects. Keep that bridge narrow,
   validate every IPC argument and sender, and keep sandbox and context isolation on.
   Saves live in the page's IndexedDB like in a browser. A page or mail link the game opens goes to
@@ -38,7 +39,12 @@ converted content over the `app://` protocol. The root [`AGENTS.md`](../../AGENT
   There is no aggregate desktop storage budget.
 - The shell writes only window state, `original-game.json`, installed-map storage, recorded
   faults and its run file in its profile; Electron's crash reporter keeps local minidumps. Saves
-  remain in the page's IndexedDB.
+  remain in the page's IndexedDB. The one write outside the profile is the map editor's
+  (`src/maps/save-targets.ts`, `files-ipc.ts`): into a folder or a `.c2m` the author picked in a native
+  dialog. The page holds only the token a dialog returned, never a path. A folder write takes map
+  files only (the shared import limits, each relative path once, no `..`, drive or empty segment),
+  creates folders below the picked one, refuses a link or file where a folder belongs, and replaces each
+  file through a sibling temporary file; the batch is not atomic, so a failure reports what it wrote.
 - `src/faults/` records renderer crashes and hangs, GPU process deaths and main-process errors as one
   JSON file each in the profile's `faults/`, the newest 20 kept, home directory redacted, until the
   page clears them. A crashed page reloads the start page; a second crash within a minute
@@ -60,7 +66,7 @@ converted content over the `app://` protocol. The root [`AGENTS.md`](../../AGENT
   profile's `maps/` for installed maps and `faults/` for recorded faults. Do not duplicate that choice elsewhere.
 - Keep `main.ts` and `window/create.ts` free of logic worth a unit test; routing, containment and
   path rules live in `protocol/routing.ts`, `protocol/static-files.ts`, `protocol/file-response.ts`,
-  `maps/installed.ts`, `maps/store.ts`, `faults/store.ts`, `faults/redact.ts`, `faults/hung-stack.ts`,
+  `maps/installed.ts`, `maps/store.ts`, `maps/save-targets.ts`, `faults/store.ts`, `faults/redact.ts`, `faults/hung-stack.ts`,
   `faults/reload-guard.ts`, `faults/shell-run.ts`, `faults/machine-facts.ts`, `paths.ts`, `window/state.ts`,
   `window/control.ts` and `cursor/confine.ts`, which import nothing from `electron`.
 
@@ -68,7 +74,7 @@ converted content over the `app://` protocol. The root [`AGENTS.md`](../../AGENT
 
 - `src/` root: the bundle entries `main.ts` and `preload.ts`, `paths.ts`, `gpu-info.ts`,
   `application-menu.ts`.
-- `src/maps/`: installed-map IPC channels, storage and native local-map input.
+- `src/maps/`: installed-map IPC channels, storage, native local-map input and the editor's file access.
 - `src/protocol/`: the `app://` scheme, its routing and static-file responses.
 - `src/window/`: the game window, its saved state, fullscreen control and leave prompt.
 - `src/cursor/`: holding the cursor inside the game window, its native calls and IPC channels.

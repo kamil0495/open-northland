@@ -3,18 +3,19 @@ export const enEditor = {
   noMap: 'No map open',
   unsaved: 'unsaved',
   open: 'Open folder',
+  openFile: 'Open file',
   undo: 'Undo',
   redo: 'Redo',
   undoTitle: 'Undo: {label}',
   redoTitle: 'Redo: {label}',
   toolHeader: 'Header',
   empty: {
-    title: 'Open a map folder to start',
+    title: 'Open a map to start',
     detail:
-      'Pick the folder that holds the map (the one with map.dat). Nothing on disk changes until you save.',
+      'Pick the folder that holds the map (the one with map.dat), or a .c2m, .zip or .rar file. Nothing on disk changes until you save.',
   },
   discardConfirm: 'Open another map and discard the unsaved changes?',
-  openFailed: 'The folder could not be opened: {reason}',
+  openFailed: 'The map could not be opened: {reason}',
   noMapInFolder: 'No map folder was found in it.',
   severalMapsInFolder: 'It holds several maps; pick the folder of one map.',
   status: 'Map {width} x {height} | zoom {zoom}%',
@@ -63,6 +64,60 @@ export const enEditor = {
     music: 'Music',
     listing: 'Listed as',
     multiplayerOnly: 'Multiplayer only',
+  },
+  save: {
+    save: 'Save',
+    saveAs: 'Save as…',
+    saveTitle: 'Save to {name} (Ctrl+S)',
+    saveAsTitle: 'Save under another name, place or type',
+    blockedByErrors: 'Fix the errors in the map before saving.',
+    saved: 'Saved to {name}.',
+    downloaded: 'Downloaded {name}.',
+    failed: 'Not saved: {reason}',
+    partial: 'Not saved. {written} of {total} files were written; {failed} failed: {reason}',
+    saving: 'Saving…',
+    saveAsDialog: {
+      title: 'Save map as',
+      type: 'Type',
+      formats: {
+        folder: 'Folder, original layout',
+        opennorthland: 'Folder with opennorthland.json',
+        c2m: 'Single file (.c2m)',
+      },
+      hints: {
+        folder:
+          'map.dat and the map’s text files, laid out as the original game keeps a map. The additions of Open Northland have no place in it.',
+        opennorthland:
+          'The same folder plus opennorthland.json, which holds what Open Northland adds to a map.',
+        c2m: 'One .c2m file, the kind the original map editor exports.',
+      },
+      downloadNote:
+        'This browser cannot write to disk directly: a folder is downloaded as a .zip, the single file as a .c2m.',
+      choose: 'Choose location…',
+      cancel: 'Cancel',
+    },
+    loss: {
+      title: 'This format cannot keep everything',
+      intro: 'Saving as “{format}” drops what Open Northland added to this map: {lost}.',
+      explain:
+        'The original game does not read it, and Open Northland opens the saved map as an ordinary one.',
+      anyway: 'Save anyway',
+      asOpennorthland: 'Save as opennorthland',
+      cancel: 'Cancel',
+      features: {
+        mode: 'game mode',
+        roomDefaults: 'room settings',
+        objects: 'landscape object edits',
+        unreadable: 'the rules of this map',
+        modules: {
+          siege: 'siege',
+          gearSchedule: 'gear schedule',
+          heroes: 'heroes',
+          deathDrops: 'death drops',
+          demobilizedStart: 'demobilized start',
+        },
+      },
+    },
   },
   problems: {
     title: 'Problems',

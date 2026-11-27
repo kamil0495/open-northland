@@ -13,10 +13,12 @@
  * files of the culturesnation catalogue parse this way, the last blob ending exactly at the file end.
  */
 
-import { ByteCursor } from './byte-cursor.js';
+import { asciiBytes, ByteCursor, ByteWriter } from './byte-cursor.js';
 import { DecodeLimitError } from './limit.js';
 
 export const C2M_VERSION = 1;
+/** The folder the map editor exports into; every stored path starts with it. */
+export const C2M_ROOT = 'currentusermap';
 const C2M_PREFIX = 'c2m';
 const U32_BYTES = 4;
 /** The smallest directory record: a length word plus the trailing index or offset word. */
@@ -65,4 +67,44 @@ export function decodeC2m(bytes: Uint8Array, maxEntries = Number.POSITIVE_INFINI
     files.push({ name, bytes: bytes.subarray(offset, offset + size) });
   }
   return files;
+}
+
+/**
+ * Writes a `.c2m` holding `files` in the order given, blobs after the directory in that same order.
+ * The directory records are derived: `\` first, then every parent of a file in order of first use.
+ * Byte-level evidence: decoding and encoding again reproduces the header, the directory records and the
+ * file records (names, order, sizes) of all 28 `.c2m` of an owned copy, and the file's length. The
+ * originals place the blobs in another order; the game reads each at its recorded offset.
+ */
+export function encodeC2m(files: readonly C2mFile[]): Uint8Array {
+  const directories = new Set<string>(['\\']);
+  for (const { name } of files) {
+    const parts = name.split('\\');
+    for (let i = 1; i < parts.length; i++) directories.add(`${parts.slice(0, i).join('\\')}\\`);
+  }
+  const names = files.map((file) => asciiBytes(file.name));
+  const dirNames = [...directories].map((directory) => asciiBytes(directory));
+  let offset = 3 * U32_BYTES;
+  for (const name of dirNames) offset += 2 * U32_BYTES + name.length;
+  for (const name of names) offset += 3 * U32_BYTES + name.length;
+
+  const out = new ByteWriter();
+  out.u32(C2M_VERSION);
+  out.u32(dirNames.length);
+  out.u32(files.length);
+  dirNames.forEach((name, index) => {
+    out.u32(name.length);
+    out.bytes(name);
+    out.u32(index);
+  });
+  files.forEach((file, i) => {
+    const name = names[i] ?? new Uint8Array();
+    out.u32(name.length);
+    out.bytes(name);
+    out.u32(offset);
+    out.u32(file.bytes.length);
+    offset += file.bytes.length;
+  });
+  for (const file of files) out.bytes(file.bytes);
+  return out.result();
 }
